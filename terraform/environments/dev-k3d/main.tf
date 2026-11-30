@@ -22,7 +22,6 @@ resource "k3d_cluster" "dev" {
     servers    = 1
     agents     = 1
     image      = "rancher/k3s:v1.35.5-k3s1"
-    subnet     = var.k3d_subnet
     volumes = [
       {
         volume      = "${local_file.k3s_resolv_conf.filename}:/etc/k3d/resolv.conf:ro"
@@ -89,7 +88,7 @@ module "cilium" {
   cilium_l2                 = null
   platform = {
     name                     = "k3d"
-    k8s_service_host         = cidrhost(var.k3d_subnet, 2)
+    k8s_service_host         = "k3d-vixens-dev-server-0"
     k8s_service_port         = 6443
     kube_proxy_replacement   = true
     l2_announcements_enabled = false
