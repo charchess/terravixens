@@ -41,7 +41,7 @@ resource "k3d_cluster" "dev" {
     kubeAPI = {
       host     = "127.0.0.1"
       hostIP   = "127.0.0.1"
-      hostPort = "6445"
+      hostPort = "6446"
     }
     options = {
       k3s = {
