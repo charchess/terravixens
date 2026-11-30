@@ -19,6 +19,7 @@ grep -Fq 'resource "k3d_cluster" "dev"' "$env_root/main.tf"
 grep -Fq 'resource "local_sensitive_file" "kubeconfig"' "$env_root/main.tf"
 grep -Fq 'filename             = local.kubeconfig_path' "$env_root/main.tf"
 grep -Fq 'pathexpand("~/.secrets/vixens-dev/openbao-token.yaml")' "$env_root/main.tf"
+grep -Fq '{ arg = "--kubelet-arg=feature-gates=KubeletInUserNamespace=true", nodeFilters = ["server:*", "agent:*"] },' "$env_root/main.tf"
 ! grep -R --include='*.tf' -q 'variable "kubeconfig_path"' "$env_root"
 
 echo "PASS: dev-k3d is a single Terraform root with an internal kubeconfig"
