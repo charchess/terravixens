@@ -1,15 +1,31 @@
 locals {
   cluster_name                 = "vixens-dev"
   kubeconfig_path              = "${path.root}/.runtime/kubeconfig.yaml"
-  k3s_resolv_conf_path         = abspath("${path.root}/.runtime/k3d-resolv.conf")
   openbao_bootstrap_token_path = pathexpand("~/.secrets/vixens-dev/openbao-token.yaml")
-}
+  dns_upstreams                = ["192.168.200.69", "1.1.1.1"]
 
-resource "local_file" "k3s_resolv_conf" {
-  content              = "${join("\n", [for upstream in var.dns_upstreams : "nameserver ${upstream}"])}\n"
-  filename             = local.k3s_resolv_conf_path
-  file_permission      = "0600"
-  directory_permission = "0700"
+  coredns_corefile = <<-CORE
+    .:53 {
+        errors
+        health
+        ready
+        kubernetes cluster.local in-addr.arpa ip6.arpa {
+            pods insecure
+            fallthrough in-addr.arpa ip6.arpa
+        }
+        hosts /etc/coredns/NodeHosts {
+            ttl 60
+            reload 15s
+            fallthrough
+        }
+        prometheus :9153
+        cache 30
+        loop
+        reload
+        loadbalance
+        forward . ${join(" ", local.dns_upstreams)}
+    }
+  CORE
 }
 
 resource "k3d_cluster" "dev" {
@@ -22,13 +38,6 @@ resource "k3d_cluster" "dev" {
     servers    = 1
     agents     = 1
     image      = "rancher/k3s:v1.35.5-k3s1"
-    subnet     = var.k3d_subnet
-    volumes = [
-      {
-        volume      = "${local_file.k3s_resolv_conf.filename}:/etc/k3d/resolv.conf:ro"
-        nodeFilters = ["server:*", "agent:*"]
-      },
-    ]
     kubeAPI = {
       host     = "127.0.0.1"
       hostIP   = "127.0.0.1"
@@ -40,7 +49,6 @@ resource "k3d_cluster" "dev" {
           { arg = "--flannel-backend=none", nodeFilters = ["server:*"] },
           { arg = "--disable-network-policy", nodeFilters = ["server:*"] },
           { arg = "--disable-kube-proxy", nodeFilters = ["server:*"] },
-          { arg = "--resolv-conf=/etc/k3d/resolv.conf", nodeFilters = ["server:*", "agent:*"] },
           { arg = "--kubelet-arg=feature-gates=KubeletInUserNamespace=true", nodeFilters = ["server:*", "agent:*"] },
           { arg = "--tls-san=k3d-vixens-dev-server-0", nodeFilters = ["server:*"] },
         ]
@@ -69,6 +77,17 @@ resource "terraform_data" "api_ready" {
   }
 }
 
+resource "kubectl_manifest" "coredns" {
+  yaml_body = yamlencode({
+    apiVersion = "v1"
+    kind       = "ConfigMap"
+    metadata   = { name = "coredns", namespace = "kube-system" }
+    data       = { Corefile = local.coredns_corefile }
+  })
+
+  depends_on = [terraform_data.api_ready]
+}
+
 module "cilium" {
   source = "../../modules/cilium"
 
@@ -89,14 +108,14 @@ module "cilium" {
   cilium_l2                 = null
   platform = {
     name                     = "k3d"
-    k8s_service_host         = cidrhost(var.k3d_subnet, 2)
+    k8s_service_host         = "k3d-vixens-dev-server-0"
     k8s_service_port         = 6443
     kube_proxy_replacement   = true
     l2_announcements_enabled = false
     external_ips_enabled     = false
   }
 
-  depends_on = [terraform_data.api_ready]
+  depends_on = [kubectl_manifest.coredns]
 }
 
 resource "terraform_data" "cilium_ready" {
