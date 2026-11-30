@@ -23,6 +23,19 @@ The shared ArgoCD template at `terraform/manifests/argocd/root-app.yaml.tpl` ren
 
 The module default repository is `https://github.com/charchess/vixens-core.git`. This is the declared Terraform-to-Core handoff. TerraVixens does not declare direct Terraform selection of Infra, Fabric, or Perso. After the Core handoff, Core, then its GitOps topology toward Infra and the Fabric/Perso domains, remain owned and reviewed in their respective source repositories.
 
+## Current environment targets
+
+The repository contains several Terraform roots, but a directory is not proof that its deployment contract is active. The current target classification is:
+
+| Environment | Current target | Documentation rule |
+| --- | --- | --- |
+| `dev` | K3d in a VM | The active development target. `dev-k3s` / madoka is an operator instantiation for this development target, not the purpose of TerraVixens. |
+| `staging` | N/A — not provisioned | Do not presume an active root or deployment contract from the presence of `terraform/environments/staging`. |
+| `test` | N/A — not provisioned | Do not presume an active root or deployment contract from the presence of `terraform/environments/test`. |
+| `prod` | Talos on physical infrastructure | Production target; state, credentials, promotion, and runtime confirmation remain separately controlled. |
+
+This classification is intentionally global and comes before any operator example. It does not grant permission to provision a target or to run Terraform against it.
+
 ## Repository map
 
 ```text
