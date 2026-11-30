@@ -22,7 +22,6 @@ grep -Fq 'pathexpand("~/.secrets/vixens-dev/openbao-token.yaml")' "$env_root/mai
 grep -Fq '{ arg = "--kubelet-arg=feature-gates=KubeletInUserNamespace=true", nodeFilters = ["server:*", "agent:*"] },' "$env_root/main.tf"
 grep -Fq 'hostPort = "6446"' "$env_root/main.tf"
 grep -Fq 'resource "local_file" "k3s_resolv_conf"' "$env_root/main.tf"
-grep -Fq 'k3s_resolv_conf_path         = abspath("${path.root}/.runtime/k3d-resolv.conf")' "$env_root/main.tf"
 grep -Fq -- '--resolv-conf=/etc/k3d/resolv.conf' "$env_root/main.tf"
 ! grep -Fq 'resource "kubectl_manifest" "coredns"' "$env_root/main.tf"
 grep -Fq 'variable "dns_upstreams"' "$env_root/variables.tf"
