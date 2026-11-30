@@ -63,6 +63,13 @@ scripts/                   API readiness, Talos rollout/reset/version and CSR he
 TESTING.md                 recorded testing matrix and known gaps
 ```
 
+## Source navigation
+
+- [Terraform roots](terraform/environments/)
+- [Reusable Terraform modules](terraform/modules/)
+- [ArgoCD root Application template](terraform/manifests/argocd/root-app.yaml.tpl)
+- [Repository documentation](docs/)
+
 ## Terraform roots and state isolation
 
 | Root | Composition | Declared state model | Primary outputs |
@@ -161,10 +168,10 @@ A TerraVixens source change is ready for independent review only when:
 
 ## Further reading
 
-- `docs/terraform-bootstrap-and-lifecycle-contract.md`
-- `docs/kubernetes-upgrade-ownership.md`
-- `docs/lifecycle-stories.md`
-- `docs/user-stories-platform.md`
-- `docs/architecture.md`
-- `docs/validation-plan-dev-cluster.md`
-- `TESTING.md`
+- [Terraform bootstrap and lifecycle contract](docs/terraform-bootstrap-and-lifecycle-contract.md)
+- [Kubernetes upgrade ownership](docs/kubernetes-upgrade-ownership.md)
+- [Lifecycle stories](docs/lifecycle-stories.md)
+- [Platform user stories](docs/user-stories-platform.md)
+- [Architecture](docs/architecture.md)
+- [Dev-cluster validation plan](docs/validation-plan-dev-cluster.md)
+- [Testing matrix](TESTING.md)
