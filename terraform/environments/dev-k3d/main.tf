@@ -1,7 +1,7 @@
 locals {
   cluster_name                 = "vixens-dev"
   kubeconfig_path              = "${path.root}/.runtime/kubeconfig.yaml"
-  k3s_resolv_conf_path         = "${path.root}/.runtime/k3d-resolv.conf"
+  k3s_resolv_conf_path         = abspath("${path.root}/.runtime/k3d-resolv.conf")
   openbao_bootstrap_token_path = pathexpand("~/.secrets/vixens-dev/openbao-token.yaml")
 }
 
