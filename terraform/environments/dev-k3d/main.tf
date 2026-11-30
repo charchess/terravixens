@@ -49,6 +49,7 @@ resource "k3d_cluster" "dev" {
           { arg = "--flannel-backend=none", nodeFilters = ["server:*"] },
           { arg = "--disable-network-policy", nodeFilters = ["server:*"] },
           { arg = "--disable-kube-proxy", nodeFilters = ["server:*"] },
+          { arg = "--kubelet-arg=feature-gates=KubeletInUserNamespace=true", nodeFilters = ["server:*", "agent:*"] },
           { arg = "--tls-san=k3d-vixens-dev-server-0", nodeFilters = ["server:*"] },
         ]
       }
