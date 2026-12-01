@@ -18,6 +18,16 @@ locals {
                 network = "0.0.0.0/0"
                 gateway = var.network_gateway
               }]
+              }, {
+              # The Proxmox NIC is a VLAN 111 trunk. No route is configured on
+              # this interface, so the test network has no UDM connectivity.
+              interface = var.internal_interface
+              dhcp      = false
+              vlans = [{
+                vlanId    = var.internal_vlan_id
+                addresses = ["${node.internal_ip}/${var.internal_prefix}"]
+                routes    = []
+              }]
             }]
             nameservers = var.nameservers
           }
