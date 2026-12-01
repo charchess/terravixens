@@ -73,7 +73,8 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
     type = "l26"
   }
 
-  boot_order = ["scsi0", "ide2"]
+  # Install Talos from the attached installer ISO before the blank runtime disk.
+  boot_order = ["ide3", "scsi0"]
 
   lifecycle {
     precondition {
