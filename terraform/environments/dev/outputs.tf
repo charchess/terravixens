@@ -1,23 +1,12 @@
-# ============================================================================
-# ENVIRONMENT OUTPUTS
-# ============================================================================
-
-output "cluster_endpoint" {
-  description = "Kubernetes API endpoint"
-  value       = module.environment.cluster_endpoint
+output "proxmox_vm_addresses" {
+  description = "Planned Talos VM addresses; these identify only the isolated dev cluster."
+  value       = { for name, node in var.control_plane_nodes : name => node.ip_address }
 }
 
-output "kubeconfig_path" {
-  description = "Path to generated kubeconfig"
-  value       = module.environment.kubeconfig_path
+output "local_state_path" {
+  value = "state/terraform.tfstate"
 }
 
-output "talosconfig_path" {
-  description = "Path to generated talosconfig"
-  value       = module.environment.talosconfig_path
-}
-
-output "argocd_url" {
-  description = "ArgoCD URL"
-  value       = module.environment.argocd_url
+output "gitops_root" {
+  value = "https://github.com/charchess/vixens-core.git:main#argocd/overlays/dev"
 }

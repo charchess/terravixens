@@ -1,5 +1,0 @@
-.terraform/
-.runtime/
-state/
-.secrets/
-*.tfplan

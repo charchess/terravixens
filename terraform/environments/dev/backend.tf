@@ -1,20 +1,7 @@
 terraform {
-  backend "s3" {
-    bucket = "terraform-state-dev"
-    key    = "terraform.tfstate"
-    region = "us-east-1"
-
-    endpoint = "http://192.168.111.69:9000"
-
-    # TODO TFREF-006: Migrate to environment variables
-    # For now, keeping inline for testing
-    access_key = "terraform"
-    secret_key = "terraform"
-
-    skip_credentials_validation = true
-    skip_metadata_api_check     = true
-    skip_region_validation      = true
-    skip_requesting_account_id  = true
-    force_path_style            = true
+  # Dev Talos/Proxmox state is intentionally isolated from every shared or
+  # production backend and remains on the approved dev operator runner.
+  backend "local" {
+    path = "state/terraform.tfstate"
   }
 }

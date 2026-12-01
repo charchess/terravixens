@@ -1,189 +1,124 @@
-# ============================================================================
-# VIXENS TERRAFORM - DEV ENVIRONMENT VARIABLES
-# ============================================================================
-# Strongly typed variables with validation
-
-# --------------------------------------------------------------------------
-# ENVIRONMENT
-# --------------------------------------------------------------------------
-variable "environment" {
-  description = "Environment name"
-  type        = string
-
-  validation {
-    condition     = contains(["dev", "test", "staging", "prod"], var.environment)
-    error_message = "Environment must be one of: dev, test, staging, prod"
-  }
-}
-
-variable "git_branch" {
-  description = "Git branch for ArgoCD targetRevision"
-  type        = string
-}
-
-# --------------------------------------------------------------------------
-# CLUSTER CONFIGURATION
-# --------------------------------------------------------------------------
-variable "cluster" {
-  description = "Talos cluster configuration"
-  type = object({
-    name               = string
-    endpoint           = string
-    vip                = string
-    talos_version      = string
-    talos_image        = string
-    kubernetes_version = string
-  })
-
-  validation {
-    condition     = can(regex("^https://.*:6443$", var.cluster.endpoint))
-    error_message = "Cluster endpoint must be a valid Kubernetes API URL (https://...6443)"
-  }
-
-  validation {
-    condition     = can(regex("^v\\d+\\.\\d+\\.\\d+$", var.cluster.talos_version))
-    error_message = "Talos version must be in format vX.Y.Z"
-  }
-
-  validation {
-    condition     = can(regex("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$", var.cluster.vip))
-    error_message = "Cluster VIP must be a valid IPv4 address"
-  }
-}
-
-# --------------------------------------------------------------------------
-# NODES CONFIGURATION
-# --------------------------------------------------------------------------
-variable "control_plane_rollout_order" {
-  description = "Explicit ordered control-plane node names for serial Talos upgrades"
-  type        = list(string)
-}
-
-variable "talos_rollout_enabled" {
-  description = "Enable live Talos version observation and serial OS convergence"
+variable "deployment_enabled" {
+  description = "Explicit apply gate for this isolated development environment."
   type        = bool
   default     = false
 }
 
+variable "proxmox_endpoint" {
+  description = "The sole allowed Proxmox API endpoint for this root."
+  type        = string
+  default     = "https://192.168.199.252:8006/api2/json"
+
+  validation {
+    condition     = var.proxmox_endpoint == "https://192.168.199.252:8006/api2/json"
+    error_message = "dev may access only Proxmox dev host 192.168.199.252."
+  }
+}
+
+variable "proxmox_tls_insecure" {
+  description = "Allow only an explicitly reviewed self-signed Proxmox certificate."
+  type        = bool
+  default     = false
+}
+
+variable "proxmox_node_name" {
+  type    = string
+  default = "proxmox"
+
+  validation {
+    condition     = var.proxmox_node_name == "proxmox"
+    error_message = "dev may create VMs only on node proxmox."
+  }
+}
+
+variable "talos_iso_file_id" {
+  description = "Existing Talos installer ISO file ID on local storage, for example local:iso/talos-installer.iso. local is ISO/import-only."
+  type        = string
+
+  validation {
+    condition     = can(regex("^local:iso/.+\\.iso$", var.talos_iso_file_id))
+    error_message = "talos_iso_file_id must identify an existing ISO on local:iso; VM runtime disks belong on data."
+  }
+}
+
+variable "cluster" {
+  type = object({
+    name               = string
+    endpoint           = string
+    talos_version      = string
+    talos_image        = string
+    kubernetes_version = string
+    pod_subnet         = string
+    service_subnet     = string
+  })
+
+  validation {
+    condition     = can(regex("^https://[^/]+:6443$", var.cluster.endpoint))
+    error_message = "cluster.endpoint must be an HTTPS Kubernetes API endpoint on port 6443."
+  }
+}
 
 variable "control_plane_nodes" {
-  description = "Control plane nodes configuration"
+  description = "Exactly one dev-only Talos control-plane identity, sized for the physical dev host."
   type = map(object({
-    name         = string
-    ip_address   = string
-    mac_address  = string
-    install_disk = string
-    nameservers  = optional(list(string), [])
-    network = object({
-      interface = string
-      vlans = list(object({
-        vlanId    = number
-        addresses = list(string)
-        gateway   = string
-      }))
-    })
+    name        = string
+    vm_id       = number
+    mac_address = string
+    delivery_ip = string
+    ip_address  = string
+    internal_ip = string
   }))
 
   validation {
-    condition     = length(var.control_plane_nodes) % 2 == 1
-    error_message = "Control plane nodes must be an odd number (1, 3, 5) for etcd quorum"
+    condition     = length(var.control_plane_nodes) == 1
+    error_message = "This capacity-bounded dev host supports exactly one Talos control-plane node."
   }
 }
 
-variable "worker_nodes" {
-  description = "Worker nodes configuration (optional)"
-  type = map(object({
-    name         = string
-    ip_address   = string
-    mac_address  = string
-    install_disk = string
-    nameservers  = optional(list(string), [])
-    network = object({
-      interface = string
-      vlans = list(object({
-        vlanId    = number
-        addresses = list(string)
-        gateway   = string
-      }))
-    })
-  }))
-  default = {}
-}
-
-# --------------------------------------------------------------------------
-# ARGOCD CONFIGURATION
-# --------------------------------------------------------------------------
-variable "argocd" {
-  description = "ArgoCD configuration"
-  type = object({
-    service_type      = string
-    loadbalancer_ip   = string
-    hostname          = string
-    insecure          = bool
-    disable_auth      = bool
-    anonymous_enabled = bool
-    self_heal         = optional(bool, true)
-  })
-
-  validation {
-    condition     = contains(["LoadBalancer", "ClusterIP", "NodePort"], var.argocd.service_type)
-    error_message = "ArgoCD service type must be LoadBalancer, ClusterIP, or NodePort"
-  }
-
-  validation {
-    condition     = can(regex("^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$", var.argocd.loadbalancer_ip))
-    error_message = "ArgoCD LoadBalancer IP must be a valid IPv4 address"
-  }
-}
-
-# --------------------------------------------------------------------------
-# CILIUM L2 ANNOUNCEMENTS
-# --------------------------------------------------------------------------
-variable "cilium_l2" {
-  description = "Cilium L2 Announcements configuration"
-  type = object({
-    pool_name     = string
-    pool_ips      = list(string)
-    policy_name   = string
-    interfaces    = list(string)
-    node_selector = map(string)
-  })
-
-  validation {
-    condition     = length(var.cilium_l2.pool_ips) > 0
-    error_message = "At least one IP pool range must be specified"
-  }
-}
-
-# --------------------------------------------------------------------------
-# NETWORK
-# --------------------------------------------------------------------------
 variable "network" {
-  description = "Network configuration"
   type = object({
-    vlan_services_subnet = string
+    bridge    = string
+    vlan_id   = number
+    interface = string
+    prefix    = number
+    gateway   = string
+    dns       = list(string)
   })
 
   validation {
-    condition     = can(cidrhost(var.network.vlan_services_subnet, 0))
-    error_message = "VLAN services subnet must be a valid CIDR notation"
+    condition     = var.network.bridge == "vmbr0" && var.network.vlan_id == 208
+    error_message = "The management NIC must attach to vmbr0 with VLAN tag 208."
   }
 }
 
-# --------------------------------------------------------------------------
-# FILE PATHS
-# --------------------------------------------------------------------------
-variable "paths" {
-  description = "File paths for generated configurations"
+variable "internal_network" {
+  description = "Isolated VLAN 111 trunk carried only by Proxmox vmbr111; it has no UDM route or gateway."
   type = object({
-    kubeconfig              = string
-    talosconfig             = string
-    openbao_bootstrap_token = optional(string, "../../../.secrets/dev/openbao-token.yaml")
+    bridge    = string
+    interface = string
+    vlan_id   = number
+    prefix    = number
+    cidr      = string
   })
 
-  default = {
-    kubeconfig              = "./kubeconfig-dev"
-    talosconfig             = "./talosconfig-dev"
-    openbao_bootstrap_token = "../../../.secrets/dev/openbao-token.yaml"
+  validation {
+    condition     = var.internal_network.bridge == "vmbr111" && var.internal_network.vlan_id == 111 && var.internal_network.prefix == 24 && var.internal_network.cidr == "172.20.111.0/24"
+    error_message = "The internal test network must be 172.20.111.0/24 on VLAN 111 through vmbr111."
+  }
+}
+
+variable "openbao_bootstrap_token_path" {
+  description = "Ignored, mode-0600 dev-only bootstrap token file for the dev cluster."
+  type        = string
+}
+
+variable "git_revision" {
+  description = "Reviewed vixens-core revision for the Core-only dev root."
+  type        = string
+  default     = "main"
+
+  validation {
+    condition     = var.git_revision == "main"
+    error_message = "This root bootstraps only vixens-core:main dev."
   }
 }
