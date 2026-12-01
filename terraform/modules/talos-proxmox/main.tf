@@ -13,10 +13,15 @@ locals {
             interfaces = [{
               interface = var.network_interface
               dhcp      = false
-              addresses = ["${node.ip_address}/${var.network_prefix}"]
-              routes = [{
-                network = "0.0.0.0/0"
-                gateway = var.network_gateway
+              # net0 is a Proxmox trunk. Terminate management VLAN 208 in
+              # Talos, rather than assigning net0 an untagged access VLAN.
+              vlans = [{
+                vlanId    = var.network_vlan_id
+                addresses = ["${node.ip_address}/${var.network_prefix}"]
+                routes = [{
+                  network = "0.0.0.0/0"
+                  gateway = var.network_gateway
+                }]
               }]
               }, {
               # The Proxmox NIC is a VLAN 111 trunk. No route is configured on
@@ -62,8 +67,8 @@ resource "talos_machine_configuration_apply" "control_plane" {
   for_each                    = var.control_plane_nodes
   client_configuration        = talos_machine_secrets.cluster.client_configuration
   machine_configuration_input = data.talos_machine_configuration.control_plane[each.key].machine_configuration
-  node                        = each.value.delivery_ip
-  endpoint                    = each.value.delivery_ip
+  node                        = each.value.ip_address
+  endpoint                    = each.value.ip_address
   apply_mode                  = "auto"
 
   on_destroy = {
@@ -71,6 +76,10 @@ resource "talos_machine_configuration_apply" "control_plane" {
     reboot   = false
     reset    = false
   }
+
+  # The NoCloud seed config creates the tagged management interface before
+  # this API reconciliation is attempted.
+  depends_on = [var.vm_ready]
 }
 
 resource "talos_machine_bootstrap" "this" {

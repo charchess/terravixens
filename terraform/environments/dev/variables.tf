@@ -31,13 +31,13 @@ variable "proxmox_node_name" {
   }
 }
 
-variable "talos_iso_file_id" {
-  description = "Existing Talos installer ISO file ID on local storage, for example local:iso/talos-installer.iso. local is ISO/import-only."
+variable "talos_nocloud_iso_file_id" {
+  description = "Existing Talos NoCloud installer ISO file ID on local storage, for example local:iso/talos-v1.11.3-nocloud-amd64.iso. local is ISO/import-only."
   type        = string
 
   validation {
-    condition     = can(regex("^local:iso/.+\\.iso$", var.talos_iso_file_id))
-    error_message = "talos_iso_file_id must identify an existing ISO on local:iso; VM runtime disks belong on data."
+    condition     = can(regex("^local:iso/[^/]*nocloud[^/]*\\.iso$", var.talos_nocloud_iso_file_id))
+    error_message = "talos_nocloud_iso_file_id must identify a Talos NoCloud ISO on local:iso; VM runtime disks belong on data."
   }
 }
 
@@ -64,7 +64,6 @@ variable "control_plane_nodes" {
     name        = string
     vm_id       = number
     mac_address = string
-    delivery_ip = string
     ip_address  = string
     internal_ip = string
   }))
@@ -87,7 +86,7 @@ variable "network" {
 
   validation {
     condition     = var.network.bridge == "vmbr0" && var.network.vlan_id == 208
-    error_message = "The management NIC must attach to vmbr0 with VLAN tag 208."
+    error_message = "The management NIC must attach to vmbr0 as a VLAN 208 trunk."
   }
 }
 
