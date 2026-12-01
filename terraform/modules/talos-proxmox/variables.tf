@@ -9,6 +9,7 @@ variable "control_plane_nodes" {
     name        = string
     delivery_ip = string
     ip_address  = string
+    internal_ip = string
     mac_address = string
     vm_id       = number
   }))
@@ -17,3 +18,6 @@ variable "network_interface" { type = string }
 variable "network_prefix" { type = number }
 variable "network_gateway" { type = string }
 variable "nameservers" { type = list(string) }
+variable "internal_interface" { type = string }
+variable "internal_vlan_id" { type = number }
+variable "internal_prefix" { type = number }
