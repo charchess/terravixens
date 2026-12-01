@@ -7,7 +7,6 @@ variable "service_subnet" { type = string }
 variable "control_plane_nodes" {
   type = map(object({
     name        = string
-    delivery_ip = string
     ip_address  = string
     internal_ip = string
     mac_address = string
@@ -15,9 +14,15 @@ variable "control_plane_nodes" {
   }))
 }
 variable "network_interface" { type = string }
+variable "network_vlan_id" { type = number }
 variable "network_prefix" { type = number }
 variable "network_gateway" { type = string }
 variable "nameservers" { type = list(string) }
 variable "internal_interface" { type = string }
 variable "internal_vlan_id" { type = number }
 variable "internal_prefix" { type = number }
+
+# Carries VM IDs so Talos API resources wait for a VM with its seed media.
+variable "vm_ready" {
+  type = map(string)
+}
