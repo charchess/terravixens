@@ -59,24 +59,26 @@ variable "cluster" {
 }
 
 variable "control_plane_nodes" {
-  description = "Exactly three pre-reserved dev-only Talos control-plane identities on vmbr0."
+  description = "Exactly one dev-only Talos control-plane identity, sized for the physical dev host."
   type = map(object({
     name        = string
     vm_id       = number
     mac_address = string
     delivery_ip = string
     ip_address  = string
+    internal_ip = string
   }))
 
   validation {
-    condition     = length(var.control_plane_nodes) == 3
-    error_message = "Production-like dev Talos requires exactly three control-plane nodes."
+    condition     = length(var.control_plane_nodes) == 1
+    error_message = "This capacity-bounded dev host supports exactly one Talos control-plane node."
   }
 }
 
 variable "network" {
   type = object({
     bridge    = string
+    vlan_id   = number
     interface = string
     prefix    = number
     gateway   = string
@@ -84,8 +86,24 @@ variable "network" {
   })
 
   validation {
-    condition     = var.network.bridge == "vmbr0"
-    error_message = "dev-talos-proxmox may attach only to vmbr0."
+    condition     = var.network.bridge == "vmbr0" && var.network.vlan_id == 208
+    error_message = "The management NIC must attach to vmbr0 with VLAN tag 208."
+  }
+}
+
+variable "internal_network" {
+  description = "Isolated VLAN 111 trunk carried only by Proxmox vmbr111; it has no UDM route or gateway."
+  type = object({
+    bridge    = string
+    interface = string
+    vlan_id   = number
+    prefix    = number
+    cidr      = string
+  })
+
+  validation {
+    condition     = var.internal_network.bridge == "vmbr111" && var.internal_network.vlan_id == 111 && var.internal_network.prefix == 24 && var.internal_network.cidr == "172.20.111.0/24"
+    error_message = "The internal test network must be 172.20.111.0/24 on VLAN 111 through vmbr111."
   }
 }
 

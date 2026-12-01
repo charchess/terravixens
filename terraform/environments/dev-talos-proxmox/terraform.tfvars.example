@@ -16,14 +16,23 @@ cluster = {
 
 network = {
   bridge    = "vmbr0"
+  vlan_id   = 208
   interface = "eth0"
   prefix    = 24
   gateway   = "192.168.199.1"
   dns       = ["1.1.1.1", "9.9.9.9"]
 }
 
+# vmbr111 has no physical ports and carries only this guest VLAN trunk.
+# Do not configure a gateway: this network intentionally has no UDM routing.
+internal_network = {
+  bridge    = "vmbr111"
+  interface = "eth1"
+  vlan_id   = 111
+  prefix    = 24
+  cidr      = "172.20.111.0/24"
+}
+
 control_plane_nodes = {
-  cp1 = { name = "vixens-dev-cp1", vm_id = 9201, mac_address = "02:00:00:00:92:01", delivery_ip = "192.168.199.221", ip_address = "192.168.199.221" }
-  cp2 = { name = "vixens-dev-cp2", vm_id = 9202, mac_address = "02:00:00:00:92:02", delivery_ip = "192.168.199.222", ip_address = "192.168.199.222" }
-  cp3 = { name = "vixens-dev-cp3", vm_id = 9203, mac_address = "02:00:00:00:92:03", delivery_ip = "192.168.199.223", ip_address = "192.168.199.223" }
+  cp1 = { name = "vixens-dev-cp1", vm_id = 9201, mac_address = "02:00:00:00:92:01", delivery_ip = "192.168.199.221", ip_address = "192.168.199.221", internal_ip = "172.20.111.11" }
 }

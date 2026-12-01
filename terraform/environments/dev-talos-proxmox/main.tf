@@ -21,8 +21,8 @@ resource "terraform_data" "capability_contract" {
       error_message = "Set deployment_enabled=true only after the saved plan is reviewed for this dev environment."
     }
     precondition {
-      condition     = alltrue([for node in values(var.control_plane_nodes) : startswith(node.ip_address, "192.168.199.") && startswith(node.delivery_ip, "192.168.199.")])
-      error_message = "Every delivery and final Talos address must remain on the isolated 192.168.199.0/24 network."
+      condition     = alltrue([for node in values(var.control_plane_nodes) : startswith(node.ip_address, "192.168.199.") && startswith(node.delivery_ip, "192.168.199.") && startswith(node.internal_ip, "172.20.111.")])
+      error_message = "Talos delivery/final addresses must remain on 192.168.199.0/24 and internal addresses must remain in the isolated internal_network.cidr."
     }
   }
 }
@@ -35,12 +35,13 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
   vm_id     = each.value.vm_id
   started   = true
 
+  # The physical dev host has 7.6 GiB total RAM; retain host headroom.
   cpu {
-    cores = 4
+    cores = 2
   }
 
   memory {
-    dedicated = 8192
+    dedicated = 4096
   }
 
   disk {
@@ -58,6 +59,14 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
   network_device {
     bridge      = var.network.bridge
     mac_address = each.value.mac_address
+    vlan_id     = var.network.vlan_id
+  }
+
+  # This NIC is a VLAN 111 trunk on the isolated, portless Proxmox bridge.
+  # Talos terminates VLAN 111 itself; do not assign a Proxmox access VLAN here.
+  network_device {
+    bridge = var.internal_network.bridge
+    trunks = tostring(var.internal_network.vlan_id)
   }
 
   operating_system {
@@ -90,6 +99,9 @@ module "talos" {
   network_prefix      = var.network.prefix
   network_gateway     = var.network.gateway
   nameservers         = var.network.dns
+  internal_interface  = var.internal_network.interface
+  internal_vlan_id    = var.internal_network.vlan_id
+  internal_prefix     = var.internal_network.prefix
 
   depends_on = [proxmox_virtual_environment_vm.talos_control_plane]
 }
