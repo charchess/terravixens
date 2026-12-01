@@ -1,12 +1,12 @@
 # Copy outside Git as /protected/dev.tfvars. Values below are illustrative only;
 # assign real approved dev-only addresses and identities.
 deployment_enabled = false
-talos_iso_file_id = "local:iso/talos-installer-REPLACE.iso"
+talos_iso_file_id = "local:iso/talos-v1.11.3-metal-amd64.iso"
 openbao_bootstrap_token_path = "/protected/dev-openbao-token.yaml"
 
 cluster = {
   name               = "vixens-dev-talos"
-  endpoint           = "https://192.168.199.230:6443"
+  endpoint           = "https://192.168.208.221:6443"
   talos_version      = "v1.11.3"
   talos_image        = "ghcr.io/siderolabs/installer:v1.11.3"
   kubernetes_version = "v1.34.0"
@@ -19,7 +19,7 @@ network = {
   vlan_id   = 208
   interface = "eth0"
   prefix    = 24
-  gateway   = "192.168.199.1"
+  gateway   = "192.168.208.1"
   dns       = ["1.1.1.1", "9.9.9.9"]
 }
 
@@ -34,5 +34,5 @@ internal_network = {
 }
 
 control_plane_nodes = {
-  cp1 = { name = "vixens-dev-cp1", vm_id = 9201, mac_address = "02:00:00:00:92:01", delivery_ip = "192.168.199.221", ip_address = "192.168.199.221", internal_ip = "172.20.111.11" }
+  cp1 = { name = "vixens-dev-cp1", vm_id = 9201, mac_address = "02:00:00:00:92:01", delivery_ip = "192.168.208.221", ip_address = "192.168.208.221", internal_ip = "172.20.111.11" }
 }
