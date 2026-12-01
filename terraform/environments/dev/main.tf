@@ -21,8 +21,8 @@ resource "terraform_data" "capability_contract" {
       error_message = "Set deployment_enabled=true only after the saved plan is reviewed for this dev environment."
     }
     precondition {
-      condition     = alltrue([for node in values(var.control_plane_nodes) : startswith(node.ip_address, "192.168.199.") && startswith(node.delivery_ip, "192.168.199.") && startswith(node.internal_ip, "172.20.111.")])
-      error_message = "Talos delivery/final addresses must remain on 192.168.199.0/24 and internal addresses must remain in the isolated internal_network.cidr."
+      condition     = alltrue([for node in values(var.control_plane_nodes) : startswith(node.ip_address, "192.168.208.") && startswith(node.delivery_ip, "192.168.208.") && startswith(node.internal_ip, "172.20.111.")])
+      error_message = "Talos delivery/final addresses must remain on 192.168.208.0/24 and internal addresses must remain in the isolated internal_network.cidr."
     }
   }
 }
