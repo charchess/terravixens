@@ -1,0 +1,190 @@
+locals {
+  runtime_dir      = "${path.module}/runtime"
+  kubeconfig_path  = "${local.runtime_dir}/kubeconfig"
+  talosconfig_path = "${local.runtime_dir}/talosconfig"
+}
+
+resource "terraform_data" "capability_contract" {
+  input = {
+    environment       = "dev"
+    proxmox_endpoint  = var.proxmox_endpoint
+    proxmox_node      = var.proxmox_node_name
+    vm_disk_datastore = "data"
+    iso_datastore     = "local"
+    gitops_repository = "https://github.com/charchess/vixens-core.git"
+    gitops_overlay    = "argocd/overlays/dev"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.deployment_enabled
+      error_message = "Set deployment_enabled=true only after the saved plan is reviewed for this dev environment."
+    }
+    precondition {
+      condition     = alltrue([for node in values(var.control_plane_nodes) : startswith(node.ip_address, "192.168.199.") && startswith(node.delivery_ip, "192.168.199.")])
+      error_message = "Every delivery and final Talos address must remain on the isolated 192.168.199.0/24 network."
+    }
+  }
+}
+
+resource "proxmox_virtual_environment_vm" "talos_control_plane" {
+  for_each = var.control_plane_nodes
+
+  name      = each.value.name
+  node_name = var.proxmox_node_name
+  vm_id     = each.value.vm_id
+  started   = true
+
+  cpu {
+    cores = 4
+  }
+
+  memory {
+    dedicated = 8192
+  }
+
+  disk {
+    datastore_id = "data"
+    interface    = "scsi0"
+    size         = 64
+    iothread     = true
+  }
+
+  cdrom {
+    enabled = true
+    file_id = var.talos_iso_file_id
+  }
+
+  network_device {
+    bridge      = var.network.bridge
+    mac_address = each.value.mac_address
+  }
+
+  operating_system {
+    type = "l26"
+  }
+
+  boot_order = ["scsi0", "ide2"]
+
+  lifecycle {
+    precondition {
+      condition     = var.deployment_enabled
+      error_message = "VM creation is disabled until deployment_enabled=true is reviewed."
+    }
+  }
+
+  depends_on = [terraform_data.capability_contract]
+}
+
+module "talos" {
+  source = "../../modules/talos-proxmox"
+
+  cluster_name        = var.cluster.name
+  cluster_endpoint    = var.cluster.endpoint
+  talos_version       = var.cluster.talos_version
+  talos_image         = var.cluster.talos_image
+  pod_subnet          = var.cluster.pod_subnet
+  service_subnet      = var.cluster.service_subnet
+  control_plane_nodes = var.control_plane_nodes
+  network_interface   = var.network.interface
+  network_prefix      = var.network.prefix
+  network_gateway     = var.network.gateway
+  nameservers         = var.network.dns
+
+  depends_on = [proxmox_virtual_environment_vm.talos_control_plane]
+}
+
+resource "local_sensitive_file" "kubeconfig" {
+  content              = module.talos.kubeconfig
+  filename             = local.kubeconfig_path
+  file_permission      = "0600"
+  directory_permission = "0700"
+}
+
+resource "local_sensitive_file" "talosconfig" {
+  content              = module.talos.talosconfig
+  filename             = local.talosconfig_path
+  file_permission      = "0600"
+  directory_permission = "0700"
+}
+
+resource "terraform_data" "wait_for_k8s_api" {
+  triggers_replace = [local_sensitive_file.kubeconfig.id]
+
+  provisioner "local-exec" {
+    command = "${path.module}/../../../scripts/wait-for-k8s-api.sh ${local.kubeconfig_path}"
+  }
+
+  depends_on = [local_sensitive_file.kubeconfig]
+}
+
+module "shared" {
+  source = "../../modules/shared"
+
+  environment     = "dev"
+  loadbalancer_ip = ""
+}
+
+module "cilium" {
+  source = "../../modules/cilium"
+
+  chart_version             = module.shared.chart_versions.cilium
+  cilium_agent_capabilities = module.shared.cilium_config.agent_capabilities
+  cilium_clean_capabilities = module.shared.cilium_config.clean_capabilities
+  control_plane_tolerations = module.shared.control_plane_tolerations
+  timeout                   = module.shared.timeouts.helm_install
+  talos_cluster_module      = module.talos
+  wait_for_k8s_api          = terraform_data.wait_for_k8s_api
+  cilium_l2                 = null
+  kubeconfig_path           = local.kubeconfig_path
+  platform = {
+    name                     = "talos-proxmox-dev"
+    k8s_service_host         = "localhost"
+    k8s_service_port         = 7445
+    kube_proxy_replacement   = true
+    l2_announcements_enabled = false
+    external_ips_enabled     = false
+  }
+}
+
+resource "terraform_data" "coredns_bootstrap" {
+  triggers_replace = [local_sensitive_file.kubeconfig.id]
+
+  provisioner "local-exec" {
+    environment = { KUBECONFIG = local.kubeconfig_path }
+    command     = <<-EOT
+      set -euo pipefail
+      kubectl -n kube-system rollout status deployment/coredns --timeout=5m
+      kubectl -n kube-system get configmap coredns >/dev/null
+    EOT
+  }
+
+  depends_on = [module.cilium]
+}
+
+module "argocd" {
+  source = "../../modules/argocd"
+
+  chart_version          = module.shared.chart_versions.argocd
+  environment            = "dev"
+  git_branch             = var.git_revision
+  git_repository_url     = "https://github.com/charchess/vixens-core.git"
+  bootstrap_seed_enabled = true
+  argocd_config = {
+    service_type      = "ClusterIP"
+    loadbalancer_ip   = ""
+    hostname          = ""
+    insecure          = false
+    disable_auth      = false
+    anonymous_enabled = false
+    self_heal         = true
+  }
+  control_plane_tolerations    = module.shared.control_plane_tolerations
+  timeout                      = module.shared.timeouts.helm_install
+  openbao_bootstrap_token_path = var.openbao_bootstrap_token_path
+  kubeconfig_path              = local.kubeconfig_path
+  cilium_module                = module.cilium
+  root_app_template_path       = "${path.module}/../../manifests/argocd/root-app.yaml.tpl"
+
+  depends_on = [terraform_data.coredns_bootstrap]
+}
