@@ -1,0 +1,29 @@
+# Copy outside Git as /protected/dev-talos-proxmox.tfvars. Values below are
+# illustrative only; assign real approved dev-only addresses and identities.
+deployment_enabled = false
+talos_iso_file_id = "local:iso/talos-installer-REPLACE.iso"
+openbao_bootstrap_token_path = "/protected/dev-openbao-token.yaml"
+
+cluster = {
+  name               = "vixens-dev-talos"
+  endpoint           = "https://192.168.199.230:6443"
+  talos_version      = "v1.11.3"
+  talos_image        = "ghcr.io/siderolabs/installer:v1.11.3"
+  kubernetes_version = "v1.34.0"
+  pod_subnet         = "10.244.0.0/16"
+  service_subnet     = "10.96.0.0/12"
+}
+
+network = {
+  bridge    = "vmbr0"
+  interface = "eth0"
+  prefix    = 24
+  gateway   = "192.168.199.1"
+  dns       = ["1.1.1.1", "9.9.9.9"]
+}
+
+control_plane_nodes = {
+  cp1 = { name = "vixens-dev-cp1", vm_id = 9201, mac_address = "02:00:00:00:92:01", delivery_ip = "192.168.199.221", ip_address = "192.168.199.221" }
+  cp2 = { name = "vixens-dev-cp2", vm_id = 9202, mac_address = "02:00:00:00:92:02", delivery_ip = "192.168.199.222", ip_address = "192.168.199.222" }
+  cp3 = { name = "vixens-dev-cp3", vm_id = 9203, mac_address = "02:00:00:00:92:03", delivery_ip = "192.168.199.223", ip_address = "192.168.199.223" }
+}

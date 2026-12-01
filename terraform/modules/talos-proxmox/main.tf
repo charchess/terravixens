@@ -1,0 +1,85 @@
+resource "talos_machine_secrets" "cluster" {}
+
+locals {
+  control_plane_patches = {
+    for name, node in var.control_plane_nodes : name => join("\n---\n", [
+      yamlencode({
+        machine = {
+          install = {
+            disk  = "/dev/sda"
+            image = var.talos_image
+          }
+          network = {
+            interfaces = [{
+              interface = var.network_interface
+              dhcp      = false
+              addresses = ["${node.ip_address}/${var.network_prefix}"]
+              routes = [{
+                network = "0.0.0.0/0"
+                gateway = var.network_gateway
+              }]
+            }]
+            nameservers = var.nameservers
+          }
+          kubelet = { extraArgs = { "node-ip" = node.ip_address } }
+        }
+        cluster = {
+          network = {
+            podSubnets     = [var.pod_subnet]
+            serviceSubnets = [var.service_subnet]
+            cni            = { name = "none" }
+          }
+          proxy     = { disabled = true }
+          apiServer = { certSANs = [split(":", trimprefix(var.cluster_endpoint, "https://"))[0]] }
+        }
+      }),
+      yamlencode({ apiVersion = "v1alpha1", kind = "HostnameConfig", hostname = node.name, auto = "off" }),
+    ])
+  }
+}
+
+data "talos_machine_configuration" "control_plane" {
+  for_each         = var.control_plane_nodes
+  cluster_name     = var.cluster_name
+  cluster_endpoint = var.cluster_endpoint
+  machine_type     = "controlplane"
+  machine_secrets  = talos_machine_secrets.cluster.machine_secrets
+  talos_version    = var.talos_version
+  config_patches   = [local.control_plane_patches[each.key]]
+}
+
+resource "talos_machine_configuration_apply" "control_plane" {
+  for_each                    = var.control_plane_nodes
+  client_configuration        = talos_machine_secrets.cluster.client_configuration
+  machine_configuration_input = data.talos_machine_configuration.control_plane[each.key].machine_configuration
+  node                        = each.value.delivery_ip
+  endpoint                    = each.value.delivery_ip
+  apply_mode                  = "auto"
+
+  on_destroy = {
+    graceful = true
+    reboot   = false
+    reset    = false
+  }
+}
+
+resource "talos_machine_bootstrap" "this" {
+  client_configuration = talos_machine_secrets.cluster.client_configuration
+  node                 = values(var.control_plane_nodes)[0].ip_address
+  endpoint             = values(var.control_plane_nodes)[0].ip_address
+  depends_on           = [talos_machine_configuration_apply.control_plane]
+}
+
+resource "talos_cluster_kubeconfig" "this" {
+  client_configuration = talos_machine_secrets.cluster.client_configuration
+  node                 = values(var.control_plane_nodes)[0].ip_address
+  endpoint             = values(var.control_plane_nodes)[0].ip_address
+  depends_on           = [talos_machine_bootstrap.this]
+}
+
+data "talos_client_configuration" "this" {
+  cluster_name         = var.cluster_name
+  client_configuration = talos_machine_secrets.cluster.client_configuration
+  endpoints            = [for node in values(var.control_plane_nodes) : node.ip_address]
+  nodes                = [for node in values(var.control_plane_nodes) : node.ip_address]
+}

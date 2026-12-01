@@ -1,0 +1,12 @@
+output "proxmox_vm_addresses" {
+  description = "Planned Talos VM addresses; these identify only the isolated dev cluster."
+  value       = { for name, node in var.control_plane_nodes : name => node.ip_address }
+}
+
+output "local_state_path" {
+  value = "state/terraform.tfstate"
+}
+
+output "gitops_root" {
+  value = "https://github.com/charchess/vixens-core.git:main#argocd/overlays/dev"
+}
