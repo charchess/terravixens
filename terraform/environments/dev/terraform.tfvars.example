@@ -1,7 +1,7 @@
 # Copy outside Git as /protected/dev.tfvars. Values below are illustrative only;
 # assign real approved dev-only addresses and identities.
 deployment_enabled = false
-talos_nocloud_iso_file_id = "local:iso/talos-v1.11.3-nocloud-amd64.iso"
+talos_installer_iso_file_id = "local:iso/talos-v1.11.3-metal-amd64.iso"
 openbao_bootstrap_token_path = "/protected/dev-openbao-token.yaml"
 
 cluster = {
@@ -16,23 +16,23 @@ cluster = {
 
 network = {
   bridge    = "vmbr0"
+  # Native/untagged vmbr0 traffic is the VLAN 199 first-boot delivery network.
+  delivery_vlan_id = 199
   vlan_id   = 208
+  trunk_vlan_ids = [208, 111]
   interface = "eth0"
   prefix    = 24
   gateway   = "192.168.208.1"
   dns       = ["1.1.1.1", "9.9.9.9"]
 }
 
-# vmbr111 has no physical ports and carries only this guest VLAN trunk.
 # Do not configure a gateway: this network intentionally has no UDM routing.
 internal_network = {
-  bridge    = "vmbr111"
-  interface = "eth1"
   vlan_id   = 111
   prefix    = 24
   cidr      = "172.20.111.0/24"
 }
 
 control_plane_nodes = {
-  cp1 = { name = "vixens-dev-cp1", vm_id = 9201, mac_address = "02:00:00:00:92:01", ip_address = "192.168.208.221", internal_ip = "172.20.111.11" }
+  cp1 = { name = "vixens-dev-cp1", vm_id = 9201, mac_address = "02:00:00:00:92:01", delivery_ip = "192.168.199.146", ip_address = "192.168.208.221", internal_ip = "172.20.111.11" }
 }

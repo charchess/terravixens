@@ -21,8 +21,8 @@ resource "terraform_data" "capability_contract" {
       error_message = "Set deployment_enabled=true only after the saved plan is reviewed for this dev environment."
     }
     precondition {
-      condition     = alltrue([for node in values(var.control_plane_nodes) : startswith(node.ip_address, "192.168.208.") && startswith(node.internal_ip, "172.20.111.")])
-      error_message = "Talos VLAN 208 addresses must remain on 192.168.208.0/24 and internal addresses must remain in the isolated internal_network.cidr."
+      condition     = alltrue([for node in values(var.control_plane_nodes) : startswith(node.delivery_ip, "192.168.199.") && startswith(node.ip_address, "192.168.208.") && startswith(node.internal_ip, "192.168.111.")])
+      error_message = "Talos delivery addresses must remain on native VLAN 199; final VLAN 208 and internal VLAN 111 addresses must remain in their approved subnets."
     }
   }
 }
@@ -33,6 +33,7 @@ module "talos" {
   cluster_name        = var.cluster.name
   cluster_endpoint    = var.cluster.endpoint
   talos_version       = var.cluster.talos_version
+  kubernetes_version  = var.cluster.kubernetes_version
   talos_image         = var.cluster.talos_image
   pod_subnet          = var.cluster.pod_subnet
   service_subnet      = var.cluster.service_subnet
@@ -42,43 +43,37 @@ module "talos" {
   network_prefix      = var.network.prefix
   network_gateway     = var.network.gateway
   nameservers         = var.network.dns
-  internal_interface  = var.internal_network.interface
   internal_vlan_id    = var.internal_network.vlan_id
   internal_prefix     = var.internal_network.prefix
 
-  # Do not make the whole module depend on the VM: its generated MachineConfig
-  # is the input for the VM's first-boot NoCloud seed. API resources inside the
-  # module wait on this map instead.
+  # API resources wait until the VM exists. A fresh installer reaches Talos
+  # maintenance mode through DHCP on native VLAN 199, then receives its config.
   vm_ready = {
     for name, vm in proxmox_virtual_environment_vm.talos_control_plane : name => vm.id
-  }
-}
-
-resource "proxmox_virtual_environment_file" "talos_nocloud_user_data" {
-  for_each = var.control_plane_nodes
-
-  content_type = "snippets"
-  datastore_id = "local"
-  node_name    = var.proxmox_node_name
-  file_mode    = "0600"
-
-  source_raw {
-    data      = module.talos.initial_machine_configurations[each.key]
-    file_name = "vixens-dev-${each.key}-talos-nocloud.yaml"
   }
 }
 
 resource "proxmox_virtual_environment_vm" "talos_control_plane" {
   for_each = var.control_plane_nodes
 
-  name      = each.value.name
-  node_name = var.proxmox_node_name
-  vm_id     = each.value.vm_id
-  started   = true
+  name            = each.value.name
+  node_name       = var.proxmox_node_name
+  vm_id           = each.value.vm_id
+  started         = true
+  stop_on_destroy = true
+  bios            = "ovmf"
+  machine         = "q35"
 
   # The physical dev host has 7.6 GiB total RAM; retain host headroom.
   cpu {
     cores = 2
+    type  = "host"
+  }
+
+  efi_disk {
+    datastore_id      = "data"
+    type              = "4m"
+    pre_enrolled_keys = false
   }
 
   memory {
@@ -95,38 +90,30 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
   cdrom {
     interface = "ide3"
     enabled   = true
-    file_id   = var.talos_nocloud_iso_file_id
+    file_id   = var.talos_installer_iso_file_id
   }
 
-  # Proxmox builds the cidata config drive from the snippet. Talos NoCloud
-  # reads it on first boot, before Terraform reaches the Talos API over eth0.208.
-  initialization {
-    datastore_id      = "data"
-    interface         = "ide2"
-    user_data_file_id = proxmox_virtual_environment_file.talos_nocloud_user_data[each.key].id
-  }
-
+  # net0 is native/untagged VLAN 199 for first-boot Talos DHCP delivery. Its
+  # explicit trunks let Talos terminate final VLANs 208 and 111 on the same NIC.
   network_device {
     bridge      = var.network.bridge
     mac_address = each.value.mac_address
-    trunks      = tostring(var.network.vlan_id)
-  }
-
-  # This NIC is a VLAN 111 trunk on the isolated, portless Proxmox bridge.
-  # Talos terminates VLAN 111 itself; do not assign a Proxmox access VLAN here.
-  network_device {
-    bridge = var.internal_network.bridge
-    trunks = tostring(var.internal_network.vlan_id)
+    trunks      = join(";", [for vlan_id in var.network.trunk_vlan_ids : tostring(vlan_id)])
   }
 
   operating_system {
     type = "l26"
   }
 
-  # Install Talos from the attached installer ISO before the blank runtime disk.
-  boot_order = ["ide3", "scsi0"]
+  # Prefer the installed disk. A blank disk falls through to ide3 on the first
+  # boot; after installation, future reboots avoid the installer halt guard.
+  boot_order = ["scsi0", "ide3"]
 
   lifecycle {
+    # The installer ISO is needed only for the first blank-disk boot. Talos
+    # disables/ejects it after installation; do not reattach it on later plans.
+    ignore_changes = [cdrom]
+
     precondition {
       condition     = var.deployment_enabled
       error_message = "VM creation is disabled until deployment_enabled=true is reviewed."
@@ -196,6 +183,44 @@ resource "terraform_data" "coredns_bootstrap" {
     environment = { KUBECONFIG = local.kubeconfig_path }
     command     = <<-EOT
       set -euo pipefail
+      kubectl -n kube-system apply -f - <<'EOF'
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: coredns
+        labels:
+          k8s-app: kube-dns
+          app.kubernetes.io/name: coredns
+      data:
+        Corefile: |
+          .:53 {
+              errors
+              health {
+                  lameduck 5s
+              }
+              ready
+              log . {
+                  class error
+              }
+              prometheus :9153
+              kubernetes cluster.local in-addr.arpa ip6.arpa {
+                  pods insecure
+                  fallthrough in-addr.arpa ip6.arpa
+                  ttl 30
+              }
+              forward . 192.168.200.69 192.168.208.1 {
+                  policy sequential
+                  max_concurrent 1000
+              }
+              cache 30 {
+                  disable success cluster.local
+                  disable denial cluster.local
+              }
+              loop
+              reload
+              loadbalance
+          }
+      EOF
       kubectl -n kube-system rollout status deployment/coredns --timeout=5m
       kubectl -n kube-system get configmap coredns >/dev/null
     EOT

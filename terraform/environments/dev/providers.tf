@@ -3,11 +3,6 @@ provider "proxmox" {
   # Token material is supplied only at runtime through PROXMOX_VE_API_TOKEN
   # from kv/personas/electra/proxmox-dev; it is never a Terraform input/state value.
   insecure = var.proxmox_tls_insecure
-
-  # The NoCloud user-data snippet requires Proxmox SSH transport. Its username
-  # and private key are process-only PROXMOX_VE_SSH_* values, never Terraform
-  # inputs or state values.
-  ssh {}
 }
 
 provider "helm" {

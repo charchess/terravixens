@@ -30,9 +30,3 @@ output "kubernetes_ca_certificate" {
 output "control_plane_ips" {
   value = { for name, node in var.control_plane_nodes : name => node.ip_address }
 }
-
-# Used only to create first-boot NoCloud seed media before the VM is started.
-output "initial_machine_configurations" {
-  value     = { for name, config in data.talos_machine_configuration.control_plane : name => config.machine_configuration }
-  sensitive = true
-}

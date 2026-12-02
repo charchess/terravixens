@@ -31,13 +31,13 @@ variable "proxmox_node_name" {
   }
 }
 
-variable "talos_nocloud_iso_file_id" {
-  description = "Existing Talos NoCloud installer ISO file ID on local storage, for example local:iso/talos-v1.11.3-nocloud-amd64.iso. local is ISO/import-only."
+variable "talos_installer_iso_file_id" {
+  description = "Existing Talos installer ISO file ID on local storage; local is ISO/import-only."
   type        = string
 
   validation {
-    condition     = can(regex("^local:iso/[^/]*nocloud[^/]*\\.iso$", var.talos_nocloud_iso_file_id))
-    error_message = "talos_nocloud_iso_file_id must identify a Talos NoCloud ISO on local:iso; VM runtime disks belong on data."
+    condition     = can(regex("^local:iso/.+\\.iso$", var.talos_installer_iso_file_id))
+    error_message = "talos_installer_iso_file_id must identify an existing ISO on local:iso; VM runtime disks belong on data."
   }
 }
 
@@ -64,6 +64,7 @@ variable "control_plane_nodes" {
     name        = string
     vm_id       = number
     mac_address = string
+    delivery_ip = string
     ip_address  = string
     internal_ip = string
   }))
@@ -76,33 +77,33 @@ variable "control_plane_nodes" {
 
 variable "network" {
   type = object({
-    bridge    = string
-    vlan_id   = number
-    interface = string
-    prefix    = number
-    gateway   = string
-    dns       = list(string)
+    bridge           = string
+    vlan_id          = number
+    delivery_vlan_id = number
+    trunk_vlan_ids   = list(number)
+    interface        = string
+    prefix           = number
+    gateway          = string
+    dns              = list(string)
   })
 
   validation {
-    condition     = var.network.bridge == "vmbr0" && var.network.vlan_id == 208
-    error_message = "The management NIC must attach to vmbr0 as a VLAN 208 trunk."
+    condition     = var.network.bridge == "vmbr0" && var.network.delivery_vlan_id == 199 && var.network.vlan_id == 208 && var.network.trunk_vlan_ids == tolist([208, 111])
+    error_message = "The sole NIC must attach to vmbr0 with native VLAN 199 delivery and ordered VLAN 208/111 trunks."
   }
 }
 
 variable "internal_network" {
-  description = "Isolated VLAN 111 trunk carried only by Proxmox vmbr111; it has no UDM route or gateway."
+  description = "VLAN 111 is terminated by Talos on the selected parent NIC and has no gateway or routes."
   type = object({
-    bridge    = string
-    interface = string
-    vlan_id   = number
-    prefix    = number
-    cidr      = string
+    vlan_id = number
+    prefix  = number
+    cidr    = string
   })
 
   validation {
-    condition     = var.internal_network.bridge == "vmbr111" && var.internal_network.vlan_id == 111 && var.internal_network.prefix == 24 && var.internal_network.cidr == "172.20.111.0/24"
-    error_message = "The internal test network must be 172.20.111.0/24 on VLAN 111 through vmbr111."
+    condition     = var.internal_network.vlan_id == 111 && var.internal_network.prefix == 24 && var.internal_network.cidr == "192.168.111.0/24"
+    error_message = "The internal network must be 192.168.111.0/24 on VLAN 111."
   }
 }
 
