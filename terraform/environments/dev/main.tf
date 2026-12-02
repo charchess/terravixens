@@ -183,6 +183,44 @@ resource "terraform_data" "coredns_bootstrap" {
     environment = { KUBECONFIG = local.kubeconfig_path }
     command     = <<-EOT
       set -euo pipefail
+      kubectl -n kube-system apply -f - <<'EOF'
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: coredns
+        labels:
+          k8s-app: kube-dns
+          app.kubernetes.io/name: coredns
+      data:
+        Corefile: |
+          .:53 {
+              errors
+              health {
+                  lameduck 5s
+              }
+              ready
+              log . {
+                  class error
+              }
+              prometheus :9153
+              kubernetes cluster.local in-addr.arpa ip6.arpa {
+                  pods insecure
+                  fallthrough in-addr.arpa ip6.arpa
+                  ttl 30
+              }
+              forward . 192.168.200.69 192.168.208.1 {
+                  policy sequential
+                  max_concurrent 1000
+              }
+              cache 30 {
+                  disable success cluster.local
+                  disable denial cluster.local
+              }
+              loop
+              reload
+              loadbalance
+          }
+      EOF
       kubectl -n kube-system rollout status deployment/coredns --timeout=5m
       kubectl -n kube-system get configmap coredns >/dev/null
     EOT
