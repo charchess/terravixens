@@ -5,65 +5,65 @@ resource "talos_machine_secrets" "cluster" {
 locals {
   control_plane_patches = {
     for name, node in var.control_plane_nodes : name => yamlencode({
-        machine = {
-          install = {
-            disk  = "/dev/sda"
-            image = var.talos_image
-          }
-          network = {
-            interfaces = [{
-              # Bind to the proven guest parent interface. A MAC selector matches
-              # child VLAN interfaces as well, causing recursive VLAN creation.
-              interface = var.network_interface
-              dhcp      = false
-              # net0 is a Proxmox trunk. Talos terminates VLAN 208 after
-              # receiving the first MachineConfig through VLAN 199.
-              vlans = [{
-                vlanId    = var.network_vlan_id
-                addresses = ["${node.ip_address}/${var.network_prefix}"]
-                routes = [{
-                  network = "0.0.0.0/0"
-                  gateway = var.network_gateway
-                }]
-                }, {
-                # Secondary internal lane: no default route; keep bootstrap/API
-                # on the routable VLAN 208 until this lane is live-verified.
-                vlanId    = var.internal_vlan_id
-                addresses = ["${node.internal_ip}/${var.internal_prefix}"]
-                routes    = []
+      machine = {
+        install = {
+          disk  = "/dev/sda"
+          image = var.talos_image
+        }
+        network = {
+          interfaces = [{
+            # Bind to the proven guest parent interface. A MAC selector matches
+            # child VLAN interfaces as well, causing recursive VLAN creation.
+            interface = var.network_interface
+            dhcp      = false
+            # net0 is a Proxmox trunk. Talos terminates VLAN 208 after
+            # receiving the first MachineConfig through VLAN 199.
+            vlans = [{
+              vlanId    = var.network_vlan_id
+              addresses = ["${node.ip_address}/${var.network_prefix}"]
+              routes = [{
+                network = "0.0.0.0/0"
+                gateway = var.network_gateway
               }]
+              }, {
+              # Secondary internal lane: no default route; keep bootstrap/API
+              # on the routable VLAN 208 until this lane is live-verified.
+              vlanId    = var.internal_vlan_id
+              addresses = ["${node.internal_ip}/${var.internal_prefix}"]
+              routes    = []
             }]
-            nameservers = var.nameservers
-          }
-          kubelet = { extraArgs = { "node-ip" = node.ip_address } }
-          features = {
-            # Avoid the local 127.0.0.53 stub during first boot; containerd
-            # resolves registry names directly through the declared DNS servers.
-            hostDNS = { enabled = false }
-          }
+          }]
+          nameservers = var.nameservers
         }
-        cluster = {
-          network = {
-            podSubnets     = [var.pod_subnet]
-            serviceSubnets = [var.service_subnet]
-            cni            = { name = "none" }
-          }
-          proxy     = { disabled = true }
-          apiServer = { certSANs = [split(":", trimprefix(var.cluster_endpoint, "https://"))[0]] }
+        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
+        features = {
+          # Avoid the local 127.0.0.53 stub during first boot; containerd
+          # resolves registry names directly through the declared DNS servers.
+          hostDNS = { enabled = false }
         }
-      })
+      }
+      cluster = {
+        network = {
+          podSubnets     = [var.pod_subnet]
+          serviceSubnets = [var.service_subnet]
+          cni            = { name = "none" }
+        }
+        proxy     = { disabled = true }
+        apiServer = { certSANs = [split(":", trimprefix(var.cluster_endpoint, "https://"))[0]] }
+      }
+    })
   }
 }
 
 data "talos_machine_configuration" "control_plane" {
-  for_each         = var.control_plane_nodes
-  cluster_name     = var.cluster_name
-  cluster_endpoint = var.cluster_endpoint
-  machine_type     = "controlplane"
-  machine_secrets  = talos_machine_secrets.cluster.machine_secrets
-  talos_version    = var.talos_version
+  for_each           = var.control_plane_nodes
+  cluster_name       = var.cluster_name
+  cluster_endpoint   = var.cluster_endpoint
+  machine_type       = "controlplane"
+  machine_secrets    = talos_machine_secrets.cluster.machine_secrets
+  talos_version      = var.talos_version
   kubernetes_version = var.kubernetes_version
-  config_patches   = [local.control_plane_patches[each.key]]
+  config_patches     = [local.control_plane_patches[each.key]]
 }
 
 # Fresh installer media obtains DHCP on vmbr0's native VLAN 199 and exposes the
