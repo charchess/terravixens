@@ -1,9 +1,10 @@
-resource "talos_machine_secrets" "cluster" {}
+resource "talos_machine_secrets" "cluster" {
+  talos_version = var.talos_version
+}
 
 locals {
   control_plane_patches = {
-    for name, node in var.control_plane_nodes : name => join("\n---\n", [
-      yamlencode({
+    for name, node in var.control_plane_nodes : name => yamlencode({
         machine = {
           install = {
             disk  = "/dev/sda"
@@ -11,10 +12,12 @@ locals {
           }
           network = {
             interfaces = [{
+              # Bind to the proven guest parent interface. A MAC selector matches
+              # child VLAN interfaces as well, causing recursive VLAN creation.
               interface = var.network_interface
               dhcp      = false
-              # net0 is a Proxmox trunk. Terminate management VLAN 208 in
-              # Talos, rather than assigning net0 an untagged access VLAN.
+              # net0 is a Proxmox trunk. Talos terminates VLAN 208 after
+              # receiving the first MachineConfig through VLAN 199.
               vlans = [{
                 vlanId    = var.network_vlan_id
                 addresses = ["${node.ip_address}/${var.network_prefix}"]
@@ -22,13 +25,9 @@ locals {
                   network = "0.0.0.0/0"
                   gateway = var.network_gateway
                 }]
-              }]
-              }, {
-              # The Proxmox NIC is a VLAN 111 trunk. No route is configured on
-              # this interface, so the test network has no UDM connectivity.
-              interface = var.internal_interface
-              dhcp      = false
-              vlans = [{
+                }, {
+                # Secondary internal lane: no default route; keep bootstrap/API
+                # on the routable VLAN 208 until this lane is live-verified.
                 vlanId    = var.internal_vlan_id
                 addresses = ["${node.internal_ip}/${var.internal_prefix}"]
                 routes    = []
@@ -37,6 +36,11 @@ locals {
             nameservers = var.nameservers
           }
           kubelet = { extraArgs = { "node-ip" = node.ip_address } }
+          features = {
+            # Avoid the local 127.0.0.53 stub during first boot; containerd
+            # resolves registry names directly through the declared DNS servers.
+            hostDNS = { enabled = false }
+          }
         }
         cluster = {
           network = {
@@ -47,9 +51,7 @@ locals {
           proxy     = { disabled = true }
           apiServer = { certSANs = [split(":", trimprefix(var.cluster_endpoint, "https://"))[0]] }
         }
-      }),
-      yamlencode({ apiVersion = "v1alpha1", kind = "HostnameConfig", hostname = node.name, auto = "off" }),
-    ])
+      })
   }
 }
 
@@ -60,16 +62,37 @@ data "talos_machine_configuration" "control_plane" {
   machine_type     = "controlplane"
   machine_secrets  = talos_machine_secrets.cluster.machine_secrets
   talos_version    = var.talos_version
+  kubernetes_version = var.kubernetes_version
   config_patches   = [local.control_plane_patches[each.key]]
+}
+
+# Fresh installer media obtains DHCP on vmbr0's native VLAN 199 and exposes the
+# insecure Talos API there. Once configured, the same node is reached on final
+# VLAN 208. This mirrors production's delivery-IP fallback without seed media.
+data "external" "node_endpoint" {
+  for_each = var.control_plane_nodes
+
+  program = ["bash", "-c", <<-EOT
+    FINAL_IP="${each.value.ip_address}"
+    DELIVERY_IP="${each.value.delivery_ip}"
+    if timeout 2 bash -c "echo > /dev/tcp/$FINAL_IP/50000" 2>/dev/null; then
+      echo "{\"ip\": \"$FINAL_IP\", \"existing\": \"true\"}"
+    else
+      echo "{\"ip\": \"$DELIVERY_IP\", \"existing\": \"false\"}"
+    fi
+  EOT
+  ]
 }
 
 resource "talos_machine_configuration_apply" "control_plane" {
   for_each                    = var.control_plane_nodes
   client_configuration        = talos_machine_secrets.cluster.client_configuration
   machine_configuration_input = data.talos_machine_configuration.control_plane[each.key].machine_configuration
-  node                        = each.value.ip_address
-  endpoint                    = each.value.ip_address
-  apply_mode                  = "auto"
+  node                        = data.external.node_endpoint[each.key].result.ip
+  endpoint                    = data.external.node_endpoint[each.key].result.ip
+  # Dev needs every corrected bootstrap/network configuration applied now;
+  # staging it would leave the running node on stale DNS until a later reboot.
+  apply_mode = "auto"
 
   on_destroy = {
     graceful = true
@@ -77,8 +100,6 @@ resource "talos_machine_configuration_apply" "control_plane" {
     reset    = false
   }
 
-  # The NoCloud seed config creates the tagged management interface before
-  # this API reconciliation is attempted.
   depends_on = [var.vm_ready]
 }
 
