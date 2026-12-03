@@ -26,6 +26,12 @@ resource "kubernetes_namespace" "external_secrets" {
   metadata {
     name = "external-secrets"
   }
+
+  # Kubernetes and the ESO/Argo controllers inject runtime metadata; Terraform
+  # owns namespace creation only, as for the ArgoCD bootstrap namespace.
+  lifecycle {
+    ignore_changes = [metadata, wait_for_default_service_account]
+  }
 }
 
 resource "kubernetes_secret_v1" "openbao_token" {

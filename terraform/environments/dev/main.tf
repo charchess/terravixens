@@ -64,7 +64,9 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
   bios            = "ovmf"
   machine         = "q35"
 
-  # The physical dev host has 7.6 GiB total RAM; retain host headroom.
+  # Core-only dev needs 7.5 GiB during Argo reconciliation. Keeping the balloon
+  # target equal to the ceiling leaves the device enabled without shrinking the
+  # Talos guest below its tested capacity; the VLAN probe remains stopped.
   cpu {
     cores = 2
     type  = "host"
@@ -77,7 +79,8 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
   }
 
   memory {
-    dedicated = 4096
+    dedicated = 7500
+    floating  = 7500
   }
 
   disk {
