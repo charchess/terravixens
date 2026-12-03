@@ -208,9 +208,10 @@ resource "terraform_data" "coredns_bootstrap" {
                   fallthrough in-addr.arpa ip6.arpa
                   ttl 30
               }
-              forward . 192.168.200.69 192.168.208.1 {
-                  policy sequential
-                  max_concurrent 1000
+              forward . 192.168.200.69 1.1.1.1 {
+                policy sequential
+                health_check 5s
+                max_concurrent 1000
               }
               cache 30 {
                   disable success cluster.local
