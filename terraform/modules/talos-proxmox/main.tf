@@ -63,7 +63,10 @@ data "talos_machine_configuration" "control_plane" {
   machine_secrets    = talos_machine_secrets.cluster.machine_secrets
   talos_version      = var.talos_version
   kubernetes_version = var.kubernetes_version
-  config_patches     = [local.control_plane_patches[each.key]]
+  config_patches = concat(
+    [local.control_plane_patches[each.key]],
+    [for volume in var.user_volume_configs : yamlencode(volume)],
+  )
 }
 
 # Fresh installer media obtains DHCP on vmbr0's native VLAN 199 and exposes the
