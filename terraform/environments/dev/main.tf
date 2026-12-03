@@ -45,6 +45,16 @@ module "talos" {
   nameservers         = var.network.dns
   internal_vlan_id    = var.internal_network.vlan_id
   internal_prefix     = var.internal_network.prefix
+  user_volume_configs = [{
+    apiVersion = "v1alpha1"
+    kind       = "UserVolumeConfig"
+    name       = "vixens-dev-rwo"
+    provisioning = {
+      diskSelector = { match = "disk.dev_path == '/dev/sdb'" }
+      minSize      = "30GiB"
+      grow         = true
+    }
+  }]
 
   # API resources wait until the VM exists. A fresh installer reaches Talos
   # maintenance mode through DHCP on native VLAN 199, then receives its config.
@@ -87,6 +97,15 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
     datastore_id = "data"
     interface    = "scsi0"
     size         = 64
+    iothread     = true
+  }
+
+  # Dedicated disposable local-PVC backing disk. Talos mounts the matching
+  # UserVolumeConfig at /var/mnt/vixens-dev-rwo.
+  disk {
+    datastore_id = "data"
+    interface    = "scsi1"
+    size         = 32
     iothread     = true
   }
 

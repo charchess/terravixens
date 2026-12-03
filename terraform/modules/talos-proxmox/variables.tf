@@ -23,6 +23,13 @@ variable "nameservers" { type = list(string) }
 variable "internal_vlan_id" { type = number }
 variable "internal_prefix" { type = number }
 
+# Additional Talos config documents, e.g. a UserVolumeConfig for a dedicated
+# disposable dev PVC disk.
+variable "user_volume_configs" {
+  type    = list(any)
+  default = []
+}
+
 # Carries VM IDs so Talos API resources wait for a VM with its seed media.
 variable "vm_ready" {
   type = map(string)
