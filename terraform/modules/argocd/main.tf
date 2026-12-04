@@ -107,48 +107,55 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
   }
 
   provisioner "local-exec" {
-    when       = destroy
-    on_failure = continue # Don't block destroy if cleanup fails
-    command    = <<-EOT
-      set -e
-      
+    when    = destroy
+    command = <<-EOT
+      set -euo pipefail
+
       KUBECONFIG="${self.triggers.kubeconfig_path}"
       NAMESPACE="${self.triggers.namespace}"
-      
+
+      apps() {
+        kubectl --kubeconfig "$KUBECONFIG" get applications.argoproj.io \
+          --all -n "$NAMESPACE" -o name 2>/dev/null || true
+      }
+
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
-      
-      # Step 1: Delete all ArgoCD Applications (these have finalizers that block namespace deletion)
-      echo "Step 1/4: Deleting ArgoCD Applications..."
+      echo "Step 1/3: Requesting deletion of ArgoCD Applications..."
       kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io \
-        --all -n "$NAMESPACE" \
-        --grace-period=30 \
-        --timeout=3m \
-        2>/dev/null || echo "Warning: No applications found or already deleted"
-      
-      # Step 2: Wait for Applications to be fully deleted
-      echo "Step 2/4: Waiting for Applications to be deleted..."
-      kubectl --kubeconfig "$KUBECONFIG" wait \
-        --for=delete applications.argoproj.io \
-        --all -n "$NAMESPACE" \
-        --timeout=2m \
-        2>/dev/null || echo "Warning: Wait timed out or no applications"
-      
-      # Step 3: Delete ArgoCD CRDs (must be done before namespace deletion)
-      echo "Step 3/4: Deleting ArgoCD CRDs..."
-      kubectl --kubeconfig "$KUBECONFIG" delete crd \
-        applications.argoproj.io \
-        applicationsets.argoproj.io \
-        appprojects.argoproj.io \
-        --ignore-not-found=true \
-        --timeout=2m \
-        2>/dev/null || echo "Warning: CRDs already deleted or not found"
-      
-      # Step 4: Wait for CRDs to be fully removed
-      echo "Step 4/4: Waiting for CRDs to be deleted..."
-      for crd in applications.argoproj.io applicationsets.argoproj.io appprojects.argoproj.io; do
-        kubectl --kubeconfig "$KUBECONFIG" wait --for=delete crd "$crd" --timeout=1m 2>/dev/null || true
+        --all -n "$NAMESPACE" --wait=false --ignore-not-found=true
+
+      echo "Step 2/3: Waiting for Applications to finalize normally..."
+      for _ in $(seq 1 90); do
+        [ -z "$(apps)" ] && break
+        sleep 2
       done
-      
+
+      # A namespace must never be deleted while Argo Application finalizers
+      # remain: once its controllers disappear, those finalizers cannot finish.
+      # In an explicitly destructive dev teardown, release only the residual
+      # Application finalizers after the bounded normal-finalization window.
+      if [ -n "$(apps)" ]; then
+        echo "Step 2b/3: Releasing residual Argo Application finalizers..."
+        while IFS= read -r app; do
+          [ -z "$app" ] && continue
+          kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch "$app" \
+            --type=merge -p '{"metadata":{"finalizers":[]}}'
+        done < <(apps)
+      fi
+
+      echo "Step 3/3: Verifying that no Argo Applications remain..."
+      for _ in $(seq 1 60); do
+        [ -z "$(apps)" ] && break
+        sleep 2
+      done
+      [ -z "$(apps)" ] || {
+        echo "ERROR: Argo Applications remain after bounded cleanup:" >&2
+        apps >&2
+        exit 1
+      }
+
+      # Do not delete Application CRDs here. Terraform's normal dependency
+      # teardown removes them only after their instances have gone.
       echo "=== ArgoCD Pre-Destroy Cleanup Completed ==="
     EOT
   }
