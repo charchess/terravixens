@@ -107,8 +107,9 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
   }
 
   provisioner "local-exec" {
-    when    = destroy
-    command = <<-EOT
+    when        = destroy
+    interpreter = ["/bin/bash", "-c"]
+    command     = <<-EOT
       set -euo pipefail
 
       KUBECONFIG="${self.triggers.kubeconfig_path}"
