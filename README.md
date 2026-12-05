@@ -47,6 +47,71 @@ TerraVixens does not directly select Infra, Fabric, or Perso, and it must not be
 used to alter application manifests, runtime reconciliation, OpenBao lifecycle,
 or production state through development configuration.
 
+## Platform contract surface
+
+TerraVixens is replaceable infrastructure. A different implementation may
+replace it when it supplies the same contract; Core and higher layers may
+consume the contract without depending on Terraform, Talos, Proxmox, or the
+implementation's private state.
+
+### Inputs expected from the environment owner
+
+- Environment-specific, non-secret infrastructure inputs: network, node and
+  LoadBalancer allocation parameters.
+- Runtime-injected infrastructure credentials and an OpenBao bootstrap token;
+  none belongs in Git or in Terraform state committed to this repository.
+- DNS resolution and egress sufficient for the Kubernetes nodes to reach the
+  configured GitOps repository, OCI registries, and declared upstreams.
+- An explicitly authorized Terraform operation. A source change alone never
+  authorizes an apply or destroy.
+
+### Outputs guaranteed to the GitOps consumer
+
+After a successful root apply, TerraVixens provides:
+
+- a reachable, ready Kubernetes API and Ready Talos nodes;
+- Cilium networking, CoreDNS forwarding, and the environment's declared
+  LoadBalancer allocation capability;
+- the four development storage interfaces:
+  `storage-rwo-delete`, `storage-rwo-retain`, `storage-rwx-delete`, and
+  `storage-rwx-retain`;
+- the namespaces and bootstrap token path required for External Secrets to
+  consume OpenBao in the environment;
+- an initialized Argo CD control plane and exactly one root Application,
+  configured from `git_repository_url`, revision and
+  `argocd/overlays/<environment>` path.
+
+The root Application is the complete handoff surface. Any GitOps repository can
+replace `vixens-core` when it provides a compatible overlay at that path and
+assumes ownership of the resulting Application inventory. TerraVixens does not
+need to know whether that consumer is Core, a successor GitOps repository, or
+another compatible platform layer.
+
+### Explicit non-contracts
+
+TerraVixens does not provide application manifests, product workloads, tenant
+state, runtime credentials, OpenBao lifecycle, application PVC data migration,
+or a production promotion. Those responsibilities begin at the GitOps consumer
+boundary.
+
+### Acceptance and teardown
+
+A consumer can qualify the contract through observable state, not Terraform
+internals:
+
+```text
+Kubernetes /readyz = ok
+Talos nodes        = Ready
+Argo root          = Synced / Healthy
+Declared storage classes and LoadBalancer capability are present
+```
+
+For the destructive dev lifecycle, TerraVixens removes Argo Applications before
+its namespace, CRDs and VM. It waits for normal finalization, releases only
+residual Application finalizers in the explicit dev teardown path, and verifies
+that no Applications remain. This makes destroy completion a contract rather
+than a manual recovery procedure.
+
 ## Source-only safety
 
 A source validation is not authority to operate infrastructure. Read the
