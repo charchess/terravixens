@@ -158,7 +158,9 @@ resource "null_resource" "wait_for_cilium_crds" {
 # CILIUM L2 ANNOUNCEMENTS RESOURCES
 # --------------------------------------------------------------------------
 resource "kubectl_manifest" "cilium_ip_pool" {
-  count = var.platform.l2_announcements_enabled ? 1 : 0
+  # Feature enablement and CR ownership are distinct: GitOps owns the dev
+  # Cilium pool/policy, while Terraform may own them in other roots.
+  count = var.cilium_l2 != null ? 1 : 0
 
   yaml_body = yamlencode({
     apiVersion = "cilium.io/v2alpha1"
@@ -185,7 +187,9 @@ resource "kubectl_manifest" "cilium_ip_pool" {
 }
 
 resource "kubectl_manifest" "cilium_l2_policy" {
-  count = var.platform.l2_announcements_enabled ? 1 : 0
+  # Feature enablement and CR ownership are distinct: GitOps owns the dev
+  # Cilium pool/policy, while Terraform may own them in other roots.
+  count = var.cilium_l2 != null ? 1 : 0
 
   yaml_body = yamlencode({
     apiVersion = "cilium.io/v2alpha1"
