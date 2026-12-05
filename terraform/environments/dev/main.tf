@@ -189,11 +189,13 @@ module "cilium" {
   cilium_l2                 = null
   kubeconfig_path           = local.kubeconfig_path
   platform = {
-    name                     = "talos-proxmox-dev"
-    k8s_service_host         = "localhost"
-    k8s_service_port         = 7445
-    kube_proxy_replacement   = true
-    l2_announcements_enabled = false
+    name                   = "talos-proxmox-dev"
+    k8s_service_host       = "localhost"
+    k8s_service_port       = 7445
+    kube_proxy_replacement = true
+    # CiliumL2AnnouncementPolicy is part of the dev ingress contract; without
+    # the controller enabled, the LoadBalancer VIP is not announced on VLAN 208.
+    l2_announcements_enabled = true
     external_ips_enabled     = false
   }
 }
