@@ -30,9 +30,15 @@ network = {
 internal_network = {
   vlan_id   = 111
   prefix    = 24
-  cidr      = "172.20.111.0/24"
+  cidr      = "192.168.111.0/24"
 }
 
 control_plane_nodes = {
-  cp1 = { name = "vixens-dev-cp1", vm_id = 9201, mac_address = "02:00:00:00:92:01", delivery_ip = "192.168.199.146", ip_address = "192.168.208.221", internal_ip = "172.20.111.11" }
+  cp1 = { name = "vixens-dev-cp1", vm_id = 9201, mac_address = "02:00:00:00:92:01", delivery_ip = "192.168.199.146", ip_address = "192.168.208.221", internal_ip = "192.168.111.11" }
+}
+
+# Reserve unique delivery, final and internal addresses before an apply.
+worker_nodes = {
+  worker1 = { name = "vixens-dev-worker1", vm_id = 9202, mac_address = "02:00:00:00:92:02", delivery_ip = "192.168.199.147", ip_address = "192.168.208.222", internal_ip = "192.168.111.12" }
+  worker2 = { name = "vixens-dev-worker2", vm_id = 9203, mac_address = "02:00:00:00:92:03", delivery_ip = "192.168.199.148", ip_address = "192.168.208.223", internal_ip = "192.168.111.13" }
 }
