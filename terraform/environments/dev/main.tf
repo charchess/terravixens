@@ -21,8 +21,15 @@ resource "terraform_data" "capability_contract" {
       error_message = "Set deployment_enabled=true only after the saved plan is reviewed for this dev environment."
     }
     precondition {
-      condition     = alltrue([for node in values(var.control_plane_nodes) : startswith(node.delivery_ip, "192.168.199.") && startswith(node.ip_address, "192.168.208.") && startswith(node.internal_ip, "192.168.111.")])
+      condition = alltrue([
+        for node in values(merge(var.control_plane_nodes, var.worker_nodes)) :
+        startswith(node.delivery_ip, "192.168.199.") && startswith(node.ip_address, "192.168.208.") && startswith(node.internal_ip, "192.168.111.")
+      ])
       error_message = "Talos delivery addresses must remain on native VLAN 199; final VLAN 208 and internal VLAN 111 addresses must remain in their approved subnets."
+    }
+    precondition {
+      condition     = length(distinct([for node in values(merge(var.control_plane_nodes, var.worker_nodes)) : node.vm_id])) == 3 && length(distinct([for node in values(merge(var.control_plane_nodes, var.worker_nodes)) : node.mac_address])) == 3 && length(distinct([for node in values(merge(var.control_plane_nodes, var.worker_nodes)) : node.delivery_ip])) == 3 && length(distinct([for node in values(merge(var.control_plane_nodes, var.worker_nodes)) : node.ip_address])) == 3 && length(distinct([for node in values(merge(var.control_plane_nodes, var.worker_nodes)) : node.internal_ip])) == 3
+      error_message = "The control-plane and two workers require unique VM IDs, MACs, delivery IPs, final IPs and internal IPs."
     }
   }
 }
@@ -38,6 +45,7 @@ module "talos" {
   pod_subnet          = var.cluster.pod_subnet
   service_subnet      = var.cluster.service_subnet
   control_plane_nodes = var.control_plane_nodes
+  worker_nodes        = var.worker_nodes
   network_interface   = var.network.interface
   network_vlan_id     = var.network.vlan_id
   network_prefix      = var.network.prefix
@@ -58,9 +66,10 @@ module "talos" {
 
   # API resources wait until the VM exists. A fresh installer reaches Talos
   # maintenance mode through DHCP on native VLAN 199, then receives its config.
-  vm_ready = {
-    for name, vm in proxmox_virtual_environment_vm.talos_control_plane : name => vm.id
-  }
+  vm_ready = merge(
+    { for name, vm in proxmox_virtual_environment_vm.talos_control_plane : name => vm.id },
+    { for name, vm in proxmox_virtual_environment_vm.talos_worker : name => vm.id },
+  )
 }
 
 resource "proxmox_virtual_environment_vm" "talos_control_plane" {
@@ -142,6 +151,57 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
     }
   }
 
+  depends_on = [terraform_data.capability_contract]
+}
+
+resource "proxmox_virtual_environment_vm" "talos_worker" {
+  for_each        = var.worker_nodes
+  name            = each.value.name
+  node_name       = var.proxmox_node_name
+  vm_id           = each.value.vm_id
+  started         = true
+  stop_on_destroy = true
+  bios            = "ovmf"
+  machine         = "q35"
+
+  cpu {
+    cores = 1
+    type  = "host"
+  }
+  efi_disk {
+    datastore_id      = "data"
+    type              = "4m"
+    pre_enrolled_keys = false
+  }
+  memory {
+    dedicated = 4096
+    floating  = 4096
+  }
+  disk {
+    datastore_id = "data"
+    interface    = "scsi0"
+    size         = 32
+    iothread     = true
+  }
+  cdrom {
+    interface = "ide3"
+    enabled   = true
+    file_id   = var.talos_installer_iso_file_id
+  }
+  network_device {
+    bridge      = var.network.bridge
+    mac_address = each.value.mac_address
+    trunks      = join(";", [for vlan_id in var.network.trunk_vlan_ids : tostring(vlan_id)])
+  }
+  operating_system { type = "l26" }
+  boot_order = ["scsi0", "ide3"]
+  lifecycle {
+    ignore_changes = [cdrom]
+    precondition {
+      condition     = var.deployment_enabled
+      error_message = "VM creation is disabled until deployment_enabled=true is reviewed."
+    }
+  }
   depends_on = [terraform_data.capability_contract]
 }
 

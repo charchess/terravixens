@@ -75,6 +75,23 @@ variable "control_plane_nodes" {
   }
 }
 
+variable "worker_nodes" {
+  description = "Exactly two Talos worker identities for the multi-node dev validation topology."
+  type = map(object({
+    name        = string
+    vm_id       = number
+    mac_address = string
+    delivery_ip = string
+    ip_address  = string
+    internal_ip = string
+  }))
+
+  validation {
+    condition     = length(var.worker_nodes) == 2
+    error_message = "The advanced dev validation topology requires exactly two workers."
+  }
+}
+
 variable "network" {
   type = object({
     bridge           = string

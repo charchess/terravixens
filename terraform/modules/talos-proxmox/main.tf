@@ -53,6 +53,39 @@ locals {
       }
     })
   }
+  worker_patches = {
+    for name, node in var.worker_nodes : name => yamlencode({
+      machine = {
+        install = { disk = "/dev/sda", image = var.talos_image }
+        network = {
+          interfaces = [{
+            interface = var.network_interface
+            dhcp      = false
+            vlans = [{
+              vlanId    = var.network_vlan_id
+              addresses = ["${node.ip_address}/${var.network_prefix}"]
+              routes    = [{ network = "0.0.0.0/0", gateway = var.network_gateway }]
+              }, {
+              vlanId    = var.internal_vlan_id
+              addresses = ["${node.internal_ip}/${var.internal_prefix}"]
+              routes    = []
+            }]
+          }]
+          nameservers = var.nameservers
+        }
+        kubelet  = { extraArgs = { "node-ip" = node.ip_address } }
+        features = { hostDNS = { enabled = false } }
+      }
+      cluster = {
+        network = {
+          podSubnets     = [var.pod_subnet]
+          serviceSubnets = [var.service_subnet]
+          cni            = { name = "none" }
+        }
+        proxy = { disabled = true }
+      }
+    })
+  }
 }
 
 data "talos_machine_configuration" "control_plane" {
@@ -69,6 +102,17 @@ data "talos_machine_configuration" "control_plane" {
   )
 }
 
+data "talos_machine_configuration" "worker" {
+  for_each           = var.worker_nodes
+  cluster_name       = var.cluster_name
+  cluster_endpoint   = var.cluster_endpoint
+  machine_type       = "worker"
+  machine_secrets    = talos_machine_secrets.cluster.machine_secrets
+  talos_version      = var.talos_version
+  kubernetes_version = var.kubernetes_version
+  config_patches     = [local.worker_patches[each.key]]
+}
+
 # Fresh installer media obtains DHCP on vmbr0's native VLAN 199 and exposes the
 # insecure Talos API there. Once configured, the same node is reached on final
 # VLAN 208. This mirrors production's delivery-IP fallback without seed media.
@@ -82,6 +126,22 @@ data "external" "node_endpoint" {
       echo "{\"ip\": \"$FINAL_IP\", \"existing\": \"true\"}"
     else
       echo "{\"ip\": \"$DELIVERY_IP\", \"existing\": \"false\"}"
+    fi
+  EOT
+  ]
+}
+
+# Workers follow the same delivery-IP → final-IP transition as the control plane.
+data "external" "worker_endpoint" {
+  for_each = var.worker_nodes
+
+  program = ["bash", "-c", <<-EOT
+    FINAL_IP="${each.value.ip_address}"
+    DELIVERY_IP="${each.value.delivery_ip}"
+    if timeout 2 bash -c "echo > /dev/tcp/$FINAL_IP/50000" 2>/dev/null; then
+      echo "{\"ip\": \"$FINAL_IP\"}"
+    else
+      echo "{\"ip\": \"$DELIVERY_IP\"}"
     fi
   EOT
   ]
@@ -104,6 +164,27 @@ resource "talos_machine_configuration_apply" "control_plane" {
   }
 
   depends_on = [var.vm_ready]
+}
+
+resource "talos_machine_configuration_apply" "worker" {
+  for_each                    = var.worker_nodes
+  client_configuration        = talos_machine_secrets.cluster.client_configuration
+  machine_configuration_input = data.talos_machine_configuration.worker[each.key].machine_configuration
+  node                        = data.external.worker_endpoint[each.key].result.ip
+  endpoint                    = data.external.worker_endpoint[each.key].result.ip
+  apply_mode                  = "auto"
+
+  on_destroy = {
+    graceful = true
+    reboot   = false
+    reset    = false
+  }
+
+  # Workers join an already-bootstrapped control plane; never re-bootstrap cp1.
+  depends_on = [
+    var.vm_ready,
+    talos_machine_bootstrap.this,
+  ]
 }
 
 resource "talos_machine_bootstrap" "this" {

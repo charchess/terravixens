@@ -15,6 +15,16 @@ variable "control_plane_nodes" {
     vm_id       = number
   }))
 }
+variable "worker_nodes" {
+  type = map(object({
+    name        = string
+    delivery_ip = string
+    ip_address  = string
+    internal_ip = string
+    mac_address = string
+    vm_id       = number
+  }))
+}
 variable "network_interface" { type = string }
 variable "network_vlan_id" { type = number }
 variable "network_prefix" { type = number }
