@@ -183,6 +183,15 @@ resource "proxmox_virtual_environment_vm" "talos_worker" {
     size         = 32
     iothread     = true
   }
+
+  # The local-path StorageClasses may bind a claim on either worker. Give every
+  # schedulable worker the UserVolumeConfig-selected backing disk.
+  disk {
+    datastore_id = "data"
+    interface    = "scsi1"
+    size         = 32
+    iothread     = true
+  }
   cdrom {
     interface = "ide3"
     enabled   = true
