@@ -1,0 +1,47 @@
+#cloud-config
+hostname: vixens-dev-nfs
+manage_etc_hosts: true
+package_update: true
+packages:
+  - e2fsprogs
+  - nfs-kernel-server
+  - qemu-guest-agent
+
+write_files:
+  - path: /usr/local/sbin/vixens-nfs-init
+    owner: root:root
+    permissions: "0750"
+    content: |
+      #!/bin/sh
+      set -eu
+
+      matches=$(find /dev/disk/by-id -maxdepth 1 -type l -name '*vixens-nfs-data' -print)
+      [ "$(printf '%s\n' "$matches" | sed '/^$/d' | wc -l)" -eq 1 ] || {
+        echo "expected exactly one vixens-nfs-data disk" >&2
+        exit 1
+      }
+      device=$(readlink -f "$matches")
+      mountpoint="${export_path}"
+
+      if ! blkid "$device" >/dev/null 2>&1; then
+        mkfs.ext4 -F -L vixens-dev-nfs "$device"
+      fi
+
+      uuid=$(blkid -s UUID -o value "$device")
+      mkdir -p "$mountpoint"
+      grep -q "^[^#].*[[:space:]]$mountpoint[[:space:]]" /etc/fstab || \
+        printf 'UUID=%s %s ext4 defaults,nofail 0 2\n' "$uuid" "$mountpoint" >> /etc/fstab
+      mountpoint -q "$mountpoint" || mount "$mountpoint"
+
+      cat > /etc/exports.d/vixens-dev-k8s.exports <<'EXPORTS'
+%{ for client in clients ~}
+${export_path} ${client}(rw,sync,no_subtree_check,no_root_squash)
+%{ endfor ~}
+EXPORTS
+      exportfs -ra
+      systemctl enable --now qemu-guest-agent nfs-server
+      findmnt "$mountpoint"
+      exportfs -v
+
+runcmd:
+  - [sh, -c, /usr/local/sbin/vixens-nfs-init]
