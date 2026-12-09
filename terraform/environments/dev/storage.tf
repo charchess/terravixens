@@ -40,20 +40,26 @@ resource "local_file" "nfs_cloud_init" {
   })
 }
 
-resource "proxmox_virtual_environment_file" "nfs_cloud_init" {
-  content_type = "snippets"
-  datastore_id = "local"
-  node_name    = var.proxmox_node_name
+# BPG's file resource always requires a Proxmox SSH transport for snippets.
+# The approved dev authority is API-token-only; use the authenticated Proxmox
+# upload API directly while retaining the artifact hash in Terraform state.
+resource "terraform_data" "nfs_cloud_init_upload" {
+  triggers_replace = [local_file.nfs_cloud_init.content_sha256]
 
-  # source_raw requires an SSH transport to Proxmox. The dev Proxmox authority
-  # is API-token-only, so upload the rendered local file through the API path.
-  source_file {
-    path      = local_file.nfs_cloud_init.filename
-    file_name = "vixens-dev-nfs-9200.yaml"
+  provisioner "local-exec" {
+    command = <<-EOT
+      curl --fail --silent --show-error --insecure \
+        -H "Authorization: PVEAPIToken=$PROXMOX_VE_API_TOKEN" \
+        -F "content=snippets" \
+        -F "filename=@${local_file.nfs_cloud_init.filename};filename=vixens-dev-nfs-9200.yaml" \
+        "${var.proxmox_endpoint}/nodes/${var.proxmox_node_name}/storage/local/upload"
+    EOT
   }
 }
 
 resource "proxmox_virtual_environment_vm" "nfs" {
+  depends_on = [terraform_data.nfs_cloud_init_upload]
+
   name            = local.nfs_storage.name
   node_name       = var.proxmox_node_name
   vm_id           = local.nfs_storage.vm_id
@@ -107,7 +113,7 @@ resource "proxmox_virtual_environment_vm" "nfs" {
   initialization {
     datastore_id      = "local"
     interface         = "ide2"
-    user_data_file_id = proxmox_virtual_environment_file.nfs_cloud_init.id
+    user_data_file_id = "local:snippets/vixens-dev-nfs-9200.yaml"
 
     ip_config {
       ipv4 {
