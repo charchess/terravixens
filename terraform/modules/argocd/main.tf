@@ -117,7 +117,7 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
 
       apps() {
         kubectl --kubeconfig "$KUBECONFIG" get applications.argoproj.io \
-          --all -n "$NAMESPACE" -o name 2>/dev/null || true
+          -n "$NAMESPACE" -o name 2>/dev/null || true
       }
 
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
