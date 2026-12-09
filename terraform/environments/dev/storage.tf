@@ -32,17 +32,24 @@ resource "proxmox_virtual_environment_download_file" "debian_cloud_image" {
   verify             = true
 }
 
+resource "local_file" "nfs_cloud_init" {
+  filename = "/tmp/vixens-dev-nfs-9200.yaml"
+  content = templatefile("${path.module}/templates/nfs-server-cloud-config.yaml.tftpl", {
+    export_path = local.nfs_storage.export_path
+    clients     = local.nfs_storage.clients
+  })
+}
+
 resource "proxmox_virtual_environment_file" "nfs_cloud_init" {
   content_type = "snippets"
   datastore_id = "local"
   node_name    = var.proxmox_node_name
 
-  source_raw {
+  # source_raw requires an SSH transport to Proxmox. The dev Proxmox authority
+  # is API-token-only, so upload the rendered local file through the API path.
+  source_file {
+    path      = local_file.nfs_cloud_init.filename
     file_name = "vixens-dev-nfs-9200.yaml"
-    data = templatefile("${path.module}/templates/nfs-server-cloud-config.yaml.tftpl", {
-      export_path = local.nfs_storage.export_path
-      clients     = local.nfs_storage.clients
-    })
   }
 }
 
