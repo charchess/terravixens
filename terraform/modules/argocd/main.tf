@@ -125,6 +125,19 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
       kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io \
         --all -n "$NAMESPACE" --wait=false --ignore-not-found=true
 
+      # Kyverno Applications can remove their Service before Kubernetes has
+      # deleted their admission registrations. Those orphaned webhooks make
+      # unrelated namespace deletes fail closed. Remove only registrations
+      # whose client Service is kyverno-svc in this destructive dev teardown.
+      echo "Step 1b/3: Removing residual Kyverno admission webhooks..."
+      for kind in validatingwebhookconfigurations mutatingwebhookconfigurations; do
+        kubectl --kubeconfig "$KUBECONFIG" get "$kind" -o json 2>/dev/null | \
+          jq -r '.items[] | select(any(.webhooks[]?; .clientConfig.service.name == "kyverno-svc")) | .metadata.name' | \
+          while IFS= read -r webhook; do
+            [ -z "$webhook" ] || kubectl --kubeconfig "$KUBECONFIG" delete "$kind" "$webhook" --ignore-not-found=true
+          done
+      done
+
       echo "Step 2/3: Waiting for Applications to finalize normally..."
       for _ in $(seq 1 90); do
         [ -z "$(apps)" ] && break
