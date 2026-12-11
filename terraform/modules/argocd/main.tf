@@ -40,24 +40,35 @@ resource "kubernetes_secret_v1" "openbao_token" {
     namespace = kubernetes_namespace.external_secrets.metadata[0].name
   }
 
+  # The value is accepted only from a runtime-only file outside Git. The
+  # local catches absent, malformed, or incomplete YAML so the precondition
+  # below emits one stable, non-secret error instead of a parser/file error.
   data = {
-    token = yamldecode(file(var.openbao_bootstrap_token_path)).stringData.token
+    token = local.openbao_bootstrap_token
   }
 
   type                           = "Opaque"
   wait_for_service_account_token = false
 
   lifecycle {
+    # This bridge is a bootstrap custody boundary, not an Argo-managed Secret.
+    # Removing it requires an explicit, reviewed custody migration rather than
+    # an implicit replacement or destroy from a normal Terraform change.
+    prevent_destroy = true
+
     precondition {
-      condition = fileexists(var.openbao_bootstrap_token_path) && try(
-        trimspace(yamldecode(file(var.openbao_bootstrap_token_path)).stringData.token), ""
-      ) != ""
-      error_message = "OpenBao bootstrap token file is required: ${var.openbao_bootstrap_token_path}. Create it outside Git with stringData.token before running Terraform."
+      condition     = local.openbao_bootstrap_token != ""
+      error_message = "OpenBao bootstrap token file is required and must contain a non-empty stringData.token outside Git before running Terraform."
     }
   }
 }
 
 locals {
+  openbao_bootstrap_token = try(
+    trimspace(yamldecode(file(var.openbao_bootstrap_token_path)).stringData.token),
+    "",
+  )
+
   argocd_manifests = [
     for f in fileset("${path.module}/bootstrap/manifests", "*.yaml") :
     f
