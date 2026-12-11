@@ -82,21 +82,8 @@ variable "root_app_template_path" {
 }
 
 variable "openbao_bootstrap_token_path" {
-  description = "Ignored YAML file containing stringData.token for external-secrets/openbao-token"
+  description = "Runtime-only, ignored YAML input for external-secrets/openbao_token; validation is performed by the resource precondition without reading or emitting its value."
   type        = string
-
-  validation {
-    condition = fileexists(var.openbao_bootstrap_token_path) && can(
-      trimspace(yamldecode(file(var.openbao_bootstrap_token_path)).stringData.token)
-    ) && trimspace(yamldecode(file(var.openbao_bootstrap_token_path)).stringData.token) != ""
-    error_message = <<-EOT
-      OpenBao bootstrap input is missing or invalid: ${var.openbao_bootstrap_token_path}
-      Create this mode-0600 file outside Git with exactly this YAML shape:
-
-      stringData:
-        token: <dev-openbao-token>
-    EOT
-  }
 }
 
 variable "kubeconfig_path" {

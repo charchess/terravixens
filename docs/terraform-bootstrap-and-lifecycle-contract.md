@@ -66,6 +66,45 @@ Le fichier `.secrets` protège contre Git : il ne remplace pas le backend state.
 
 Le state est donc une zone sensible : backend privé, contrôle d’accès minimal, transport protégé, rétention/versioning maîtrisés et procédures de rotation documentées. Les sorties Terraform restent redacted ; aucune valeur de token ne doit être imprimée dans les logs, rapports ou PR.
 
+### Custody of the OpenBao bootstrap bridge
+
+The OpenBao value is a runtime-only sensitive input. A designated OpenBao
+custodian issues the least-privilege External Secrets token and injects it into
+the authorized Terraform runner through the ignored path for the selected
+environment. The value must not be committed, emitted as an output, logged,
+placed in tfvars, or rendered into a Git manifest. Terraform may retain the
+sensitive value in its protected state only because it reconciles the
+Kubernetes Secret.
+
+Terraform is the sole declarative owner of `external-secrets/openbao-token` key `token`.
+It declares the exact namespace, name, and key as literals, retains an import
+for a pre-existing object, and sets `prevent_destroy` so a normal replacement,
+apply, or destroy cannot silently remove the bridge. Core and Argo CD may only
+reference it with `tokenSecretRef`; Infra owns the External Secrets resources
+that consume it. No GitOps `Secret` manifest, second Terraform resource,
+Argo adoption, alias, or dynamically supplied name/namespace/key may own or
+adopt this object.
+
+Production bootstrap state is custody material: use the configured remote
+backend, encryption, lock, least-privilege ACLs, and retention/versioning
+appropriate to the storage service. Do not commit local state, saved plans,
+real `*.tfvars`, or token files. The development local backend is an isolated
+operator-runner exception; its state directory remains ignored and is never a production backend or a versioned artifact.
+
+External Secrets RBAC must be limited to the required read paths and the
+`external-secrets` namespace/service account. Token rotation is a Terraform
+custody procedure: custodian provides a replacement runtime input, an
+authorized operator obtains independent review of the resulting plan, and
+Terraform reconciles the same immutable Secret identity. Rollback restores the
+previous custodian-held value through the same path; it does not create a
+second Secret or move ownership to Argo. OpenBao auth methods, mounts,
+policies, and roles are outside this repository and this bridge change.
+
+Platform admission control remains a dependency outside this repository.
+A platform-owned control must reject a GitOps `Secret` or competing controller
+that attempts to adopt `external-secrets/openbao-token`; TerraVixens documents
+that dependency but does not add a cross-cluster admission policy.
+
 ## Handoff bootstrap -> GitOps
 
 Terraform possède la création initiale des prérequis de bootstrap. Après la prise de relais, Argo CD/GitOps possède les manifests runtime et les seeds ArgoCD.
