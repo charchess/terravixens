@@ -64,7 +64,10 @@ locals {
             serviceSubnets = [var.service_subnet]
             cni            = { name = "none" }
           }
-          proxy     = { disabled = true }
+          proxy = { disabled = true }
+          # CoreDNS is reconciled exclusively by ArgoCD after bootstrap. Talos
+          # must not reapply its default CoreDNS manifest during a control-plane upgrade.
+          coreDNS   = { disabled = true }
           apiServer = { certSANs = [local.vip_address] }
           # Kubernetes control-plane state exceeds etcd's 2 GiB default quota.
           # 4 GiB remains within Talos' recommended 8 GiB maximum.
@@ -112,6 +115,8 @@ locals {
             podSubnets     = [var.pod_subnet]
             serviceSubnets = [var.service_subnet]
           }
+          # Keep the cluster-wide CoreDNS ownership boundary identical on workers.
+          coreDNS = { disabled = true }
         }
       }),
       yamlencode({ apiVersion = "v1alpha1", kind = "HostnameConfig", hostname = v.name, auto = "off" })
