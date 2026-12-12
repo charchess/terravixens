@@ -39,7 +39,12 @@ locals {
         features = {
           # Avoid the local 127.0.0.53 stub during first boot; containerd
           # resolves registry names directly through the declared DNS servers.
-          hostDNS = { enabled = false }
+          # Keep the generated machine configuration valid on Talos 1.14+ and
+          # match the production DNS contract: host DNS serves Kubernetes DNS.
+          hostDNS = {
+            enabled               = true
+            forwardKubeDNSToHost = true
+          }
         }
       }
       cluster = {
@@ -74,7 +79,12 @@ locals {
           nameservers = var.nameservers
         }
         kubelet  = { extraArgs = { "node-ip" = node.ip_address } }
-        features = { hostDNS = { enabled = false } }
+        features = {
+          hostDNS = {
+            enabled               = true
+            forwardKubeDNSToHost = true
+          }
+        }
       }
       cluster = {
         network = {
