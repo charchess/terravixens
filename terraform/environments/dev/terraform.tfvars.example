@@ -1,14 +1,14 @@
 # Copy outside Git as /protected/dev.tfvars. Values below are illustrative only;
 # assign real approved dev-only addresses and identities.
 deployment_enabled = false
-talos_installer_iso_file_id = "local:iso/talos-v1.11.3-metal-amd64.iso"
+talos_installer_iso_file_id = "local:iso/talos-v1.14.7-metal-amd64.iso"
 openbao_bootstrap_token_path = "/protected/dev-openbao-token.yaml"
 
 cluster = {
   name               = "vixens-dev-talos"
   endpoint           = "https://192.168.208.221:6443"
-  talos_version      = "v1.11.3"
-  talos_image        = "ghcr.io/siderolabs/installer:v1.11.3"
+  talos_version      = "v1.14.7"
+  talos_image        = "ghcr.io/siderolabs/installer:v1.14.7"
   kubernetes_version = "v1.34.0"
   pod_subnet         = "10.244.0.0/16"
   service_subnet     = "10.96.0.0/12"
