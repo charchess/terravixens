@@ -101,6 +101,16 @@ second Secret or move ownership to Argo. OpenBao auth methods, mounts,
 policies, and roles are outside this repository and this bridge change.
 
 Platform admission control remains a dependency outside this repository.
+
+### Future platform controls
+
+Future platform controls are dependencies, not claims satisfied by this PR.
+Before any effective migration, retirement, or ownership transfer, independent
+platform work must qualify admission control, multi-repository BOM/provenance,
+External Secrets RBAC, and the token rotation procedure. This source-only
+bridge contract neither creates nor validates those controls, and it does not
+change OpenBao auth, mounts, policies, roles, stores, ExternalSecrets, Argo
+root ownership, providers, backends, state, or runtime.
 A platform-owned control must reject a GitOps `Secret` or competing controller
 that attempts to adopt `external-secrets/openbao-token`; TerraVixens documents
 that dependency but does not add a cross-cluster admission policy.
