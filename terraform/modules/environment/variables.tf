@@ -18,8 +18,25 @@ variable "environment" {
 }
 
 variable "git_branch" {
-  description = "Git branch for ArgoCD targetRevision"
+  description = "Git revision for ArgoCD targetRevision"
   type        = string
+}
+
+variable "git_repository_url" {
+  description = "Git repository URL for the ArgoCD root Application."
+  type        = string
+  default     = "https://github.com/charchess/vixens-core.git"
+}
+
+variable "git_overlay_path" {
+  description = "Repository-relative Core overlay path for the ArgoCD root Application."
+  type        = string
+}
+
+variable "allow_argocd_teardown" {
+  description = "Break-glass only. Default false prevents destructive Argo cleanup."
+  type        = bool
+  default     = false
 }
 
 variable "argocd_bootstrap_seed_enabled" {

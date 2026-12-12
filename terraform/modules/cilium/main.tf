@@ -181,6 +181,11 @@ resource "kubectl_manifest" "cilium_ip_pool" {
     }
   })
 
+  lifecycle {
+    # Cilium CR ownership migration must be explicit; never destroy by count drift.
+    prevent_destroy = true
+  }
+
   depends_on = [
     null_resource.wait_for_cilium_crds
   ]
@@ -209,6 +214,11 @@ resource "kubectl_manifest" "cilium_l2_policy" {
       }
     }
   })
+
+  lifecycle {
+    # Cilium CR ownership migration must be explicit; never destroy by count drift.
+    prevent_destroy = true
+  }
 
   depends_on = [
     kubectl_manifest.cilium_ip_pool

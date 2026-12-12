@@ -17,8 +17,14 @@ variable "environment" {
 }
 
 variable "git_branch" {
-  description = "Git branch for ArgoCD targetRevision"
+  description = "DEPRECATED compatibility input. Production is pinned in main.tf to Core prod-stable."
   type        = string
+  default     = "prod-stable"
+
+  validation {
+    condition     = var.git_branch == "prod-stable"
+    error_message = "Production Core revision must remain prod-stable."
+  }
 }
 
 variable "coredns_bootstrap" {

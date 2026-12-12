@@ -25,8 +25,19 @@ variable "bootstrap_seed_enabled" {
 }
 
 variable "git_branch" {
-  description = "Git branch for ArgoCD to track"
+  description = "Git revision for ArgoCD to track"
   type        = string
+}
+
+variable "git_overlay_path" {
+  description = "Repository-relative overlay path for the ArgoCD root Application."
+  type        = string
+}
+
+variable "allow_argocd_teardown" {
+  description = "Break-glass only. Default false prevents destructive Argo cleanup."
+  type        = bool
+  default     = false
 }
 
 # --------------------------------------------------------------------------
