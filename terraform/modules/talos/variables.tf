@@ -7,6 +7,7 @@ variable "control_plane_nodes" {
     mac_address  = string
     install_disk = string
     nameservers  = optional(list(string), [])
+    node_labels  = optional(map(string), {})
     network = object({
       interface = string
       vlans = list(object({
@@ -32,6 +33,7 @@ variable "worker_nodes" {
     mac_address  = string
     install_disk = string
     nameservers  = optional(list(string), [])
+    node_labels  = optional(map(string), {})
     network = object({
       interface = string
       vlans = list(object({
