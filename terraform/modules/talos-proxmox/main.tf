@@ -42,7 +42,7 @@ locals {
           # Keep the generated machine configuration valid on Talos 1.14+ and
           # match the production DNS contract: host DNS serves Kubernetes DNS.
           hostDNS = {
-            enabled               = true
+            enabled              = true
             forwardKubeDNSToHost = true
           }
         }
@@ -78,10 +78,10 @@ locals {
           }]
           nameservers = var.nameservers
         }
-        kubelet  = { extraArgs = { "node-ip" = node.ip_address } }
+        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
         features = {
           hostDNS = {
-            enabled               = true
+            enabled              = true
             forwardKubeDNSToHost = true
           }
         }
