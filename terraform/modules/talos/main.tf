@@ -55,8 +55,7 @@ locals {
             length(v.nameservers) > 0 ? { nameservers = v.nameservers } : {}
           )
           kubelet = {
-            extraArgs  = { "node-ip" = local.control_plane_vlan111_ips[k] }
-            nodeLabels = v.node_labels
+            extraArgs = { "node-ip" = local.control_plane_vlan111_ips[k] }
           }
         }
         cluster = {
@@ -75,7 +74,8 @@ locals {
           etcd = { extraArgs = { quota-backend-bytes = "4294967296" } }
         }
       }),
-      yamlencode({ apiVersion = "v1alpha1", kind = "HostnameConfig", hostname = v.name, auto = "off" })
+      yamlencode({ apiVersion = "v1alpha1", kind = "HostnameConfig", hostname = v.name, auto = "off" }),
+      yamlencode({ apiVersion = "v1alpha1", kind = "KubeNodeConfig", labels = v.node_labels })
     ])
   }
 
@@ -108,8 +108,7 @@ locals {
             length(v.nameservers) > 0 ? { nameservers = v.nameservers } : {}
           )
           kubelet = {
-            extraArgs  = { "node-ip" = local.worker_vlan111_ips[k] }
-            nodeLabels = v.node_labels
+            extraArgs = { "node-ip" = local.worker_vlan111_ips[k] }
           }
         }
         cluster = {
@@ -121,7 +120,8 @@ locals {
           coreDNS = { disabled = true }
         }
       }),
-      yamlencode({ apiVersion = "v1alpha1", kind = "HostnameConfig", hostname = v.name, auto = "off" })
+      yamlencode({ apiVersion = "v1alpha1", kind = "HostnameConfig", hostname = v.name, auto = "off" }),
+      yamlencode({ apiVersion = "v1alpha1", kind = "KubeNodeConfig", labels = v.node_labels })
     ])
   }
 }
