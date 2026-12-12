@@ -1,0 +1,12 @@
+# Production bootstrap contract fragment. Keep operational values in ignored private tfvars.
+# The root always targets Core production; do not substitute main or a dev overlay.
+git_branch = "prod-stable"
+
+# Bootstrap DNS is opt-in for a fresh cluster only. Disabling it never deletes
+# kube-system/coredns; Core/Argo owns the runtime ConfigMap after handoff.
+coredns_bootstrap = {
+  enabled   = false
+  upstreams = []
+}
+
+# Do not add OpenBao material, kubeconfig/talosconfig contents, state, or plans here.

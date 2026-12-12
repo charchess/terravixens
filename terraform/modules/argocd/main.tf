@@ -111,10 +111,11 @@ resource "null_resource" "argocd_crds" {
 resource "null_resource" "argocd_pre_destroy_cleanup" {
   count = var.bootstrap_seed_enabled ? 1 : 0
 
-  # Triggers ensure this resource is recreated when critical components change
+  # Persist the default-deny decision so a destroy provisioner fails closed.
   triggers = {
-    kubeconfig_path = var.kubeconfig_path
-    namespace       = var.namespace
+    kubeconfig_path       = var.kubeconfig_path
+    namespace             = var.namespace
+    allow_argocd_teardown = tostring(var.allow_argocd_teardown)
   }
 
   provisioner "local-exec" {
@@ -130,6 +131,11 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
         kubectl --kubeconfig "$KUBECONFIG" get applications.argoproj.io \
           -n "$NAMESPACE" -o name 2>/dev/null || true
       }
+
+      if [ "${self.triggers.allow_argocd_teardown}" != "true" ]; then
+        echo "ERROR: ArgoCD teardown is disabled by default; use a separately reviewed break-glass source change." >&2
+        exit 1
+      fi
 
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
       echo "Step 1/3: Requesting deletion of ArgoCD Applications..."
@@ -340,7 +346,7 @@ resource "kubectl_manifest" "argocd_root_app" {
     environment     = var.environment
     repo_url        = var.git_repository_url
     target_revision = var.git_branch
-    overlay_path    = "argocd/overlays/${var.environment}"
+    overlay_path    = var.git_overlay_path
     self_heal       = var.argocd_config.self_heal
   })
 

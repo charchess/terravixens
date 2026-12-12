@@ -7,7 +7,10 @@ module "argocd" {
 
   chart_version          = module.shared.chart_versions.argocd
   environment            = var.environment
+  git_repository_url     = var.git_repository_url
   git_branch             = var.git_branch
+  git_overlay_path       = var.git_overlay_path
+  allow_argocd_teardown  = var.allow_argocd_teardown
   bootstrap_seed_enabled = var.argocd_bootstrap_seed_enabled
 
   argocd_config = var.argocd

@@ -330,6 +330,7 @@ module "argocd" {
   environment            = "dev"
   git_branch             = var.git_revision
   git_repository_url     = "https://github.com/charchess/vixens-core.git"
+  git_overlay_path       = "argocd/overlays/dev"
   bootstrap_seed_enabled = true
   argocd_config = {
     service_type      = "ClusterIP"

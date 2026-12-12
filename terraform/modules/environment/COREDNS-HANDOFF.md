@@ -1,20 +1,19 @@
 # CoreDNS ownership handoff
 
-Terraform owns `kubectl_manifest.coredns_bootstrap[0]` only while ArgoCD is
-unavailable. Its upstreams are supplied by the private production tfvars:
+Terraform uses `terraform_data.coredns_bootstrap` as a one-shot execution
+marker while ArgoCD is unavailable. It does not track `kube-system/coredns` as
+a Terraform manifest resource. Its upstreams remain private operator input:
 
 ```hcl
 coredns_bootstrap = {
   enabled   = true
-  upstreams = ["192.168.201.1"]
+  upstreams = ["<private-upstream>"]
 }
 ```
 
-After ArgoCD has reconciled the Vixens CoreDNS Application and the runtime
-Corefile has been verified, set `enabled = false` in the private tfvars.
-
-Do **not** apply that disabled configuration while Terraform still tracks the
-ConfigMap: Terraform would delete it. First archive and inspect the remote
-state, then remove only `kubectl_manifest.coredns_bootstrap[0]` from state,
-read back its absence, and only then run the disabled Terraform configuration.
-This is an explicit state mutation and requires separate approval.
+After Core/Argo has reconciled the runtime CoreDNS ConfigMap and runtime
+qualification is complete, set `enabled = false` in private tfvars. The
+`terraform_data` destroy path is intentionally empty: this removes only the
+local execution marker and never deletes the runtime ConfigMap. Do not perform
+state mutation as part of this handoff; any exceptional state operation needs a
+separate approved procedure.

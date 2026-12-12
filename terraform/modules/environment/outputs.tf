@@ -8,12 +8,12 @@ output "cluster_endpoint" {
 }
 
 output "kubeconfig_path" {
-  description = "Path to generated kubeconfig"
+  description = "DEPRECATED: local/bootstrap-only; not a public or inter-repository contract. Path to generated kubeconfig"
   value       = var.paths.kubeconfig
 }
 
 output "talosconfig_path" {
-  description = "Path to generated talosconfig"
+  description = "DEPRECATED: local/bootstrap-only; not a public or inter-repository contract. Path to generated talosconfig"
   value       = var.paths.talosconfig
 }
 
@@ -24,17 +24,17 @@ output "argocd_url" {
 
 # Expose module outputs for advanced use cases
 output "talos_cluster" {
-  description = "Talos cluster module outputs"
+  description = "DEPRECATED: local/bootstrap-only; not a public or inter-repository contract. Talos cluster module outputs"
   value       = module.talos_cluster
   sensitive   = true
 }
 
 output "cilium" {
-  description = "Cilium module outputs"
+  description = "DEPRECATED: local/bootstrap-only; not a public or inter-repository contract. Cilium module outputs"
   value       = module.cilium
 }
 
 output "argocd" {
-  description = "ArgoCD module outputs"
+  description = "DEPRECATED: local/bootstrap-only; not a public or inter-repository contract. ArgoCD module outputs"
   value       = module.argocd
 }
