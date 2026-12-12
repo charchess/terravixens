@@ -315,7 +315,18 @@ resource "terraform_data" "coredns_bootstrap" {
               loadbalance
           }
       EOF
-      kubectl -n kube-system rollout status deployment/coredns --timeout=5m
+      # First-image pulls and CNI readiness can legitimately exceed five minutes.
+      # Wait up to 15 minutes for the actual Available condition, rather than
+      # turning a still-converging bootstrap into a failed E2E run.
+      deadline=$((SECONDS + 900))
+      until kubectl -n kube-system wait --for=condition=Available deployment/coredns --timeout=20s >/dev/null 2>&1; do
+        if [ "$SECONDS" -ge "$deadline" ]; then
+          kubectl -n kube-system get deployment,coredns,pods -l k8s-app=kube-dns -o wide >&2 || true
+          kubectl -n kube-system get events --sort-by=.lastTimestamp | tail -40 >&2 || true
+          exit 1
+        fi
+        sleep 5
+      done
       kubectl -n kube-system get configmap coredns >/dev/null
     EOT
   }
