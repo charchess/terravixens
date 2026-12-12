@@ -55,7 +55,8 @@ locals {
             length(v.nameservers) > 0 ? { nameservers = v.nameservers } : {}
           )
           kubelet = {
-            extraArgs = { "node-ip" = local.control_plane_vlan111_ips[k] }
+            extraArgs  = { "node-ip" = local.control_plane_vlan111_ips[k] }
+            nodeLabels = v.node_labels
           }
         }
         cluster = {
@@ -107,7 +108,8 @@ locals {
             length(v.nameservers) > 0 ? { nameservers = v.nameservers } : {}
           )
           kubelet = {
-            extraArgs = { "node-ip" = local.worker_vlan111_ips[k] }
+            extraArgs  = { "node-ip" = local.worker_vlan111_ips[k] }
+            nodeLabels = v.node_labels
           }
         }
         cluster = {
