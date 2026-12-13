@@ -12,10 +12,15 @@ locals {
         }
         network = {
           interfaces = [{
-            # Bind to the proven guest parent interface. A MAC selector matches
-            # child VLAN interfaces as well, causing recursive VLAN creation.
-            interface = var.network_interface
-            dhcp      = false
+            # Bind the parent NIC by its stable Proxmox MAC.  Interface names
+            # are guest-enumeration details and may change after recreate.
+            # `physical: true` prevents a VLAN child that inherits the MAC from
+            # matching its own selector and recursively creating VLAN links.
+            deviceSelector = {
+              hardwareAddr = node.mac_address
+              physical     = true
+            }
+            dhcp = false
             # net0 is a Proxmox trunk. Talos terminates VLAN 208 after
             # receiving the first MachineConfig through VLAN 199.
             vlans = [{
@@ -64,8 +69,11 @@ locals {
         install = { disk = "/dev/sda", image = var.talos_image }
         network = {
           interfaces = [{
-            interface = var.network_interface
-            dhcp      = false
+            deviceSelector = {
+              hardwareAddr = node.mac_address
+              physical     = true
+            }
+            dhcp = false
             vlans = [{
               vlanId    = var.network_vlan_id
               addresses = ["${node.ip_address}/${var.network_prefix}"]
