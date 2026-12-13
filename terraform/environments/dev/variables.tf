@@ -56,6 +56,11 @@ variable "cluster" {
     condition     = can(regex("^https://[^/]+:6443$", var.cluster.endpoint))
     error_message = "cluster.endpoint must be an HTTPS Kubernetes API endpoint on port 6443."
   }
+
+  validation {
+    condition     = !can(regex("^v1\\.(1[4-9]|[2-9][0-9])\\.", var.cluster.talos_version)) || can(regex("^factory\\.talos\\.dev/(metal-)?installer/[0-9a-f]{64}:v1\\.(1[4-9]|[2-9][0-9])\\.", var.cluster.talos_image))
+    error_message = "Talos v1.14+ requires a pinned Image Factory installer reference; ghcr.io/siderolabs/installer is not published for these releases."
+  }
 }
 
 variable "control_plane_nodes" {
