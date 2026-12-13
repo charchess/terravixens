@@ -46,7 +46,6 @@ module "talos" {
   service_subnet      = var.cluster.service_subnet
   control_plane_nodes = var.control_plane_nodes
   worker_nodes        = var.worker_nodes
-  network_interface   = var.network.interface
   network_vlan_id     = var.network.vlan_id
   network_prefix      = var.network.prefix
   network_gateway     = var.network.gateway

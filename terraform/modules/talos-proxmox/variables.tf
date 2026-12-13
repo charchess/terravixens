@@ -25,7 +25,6 @@ variable "worker_nodes" {
     vm_id       = number
   }))
 }
-variable "network_interface" { type = string }
 variable "network_vlan_id" { type = number }
 variable "network_prefix" { type = number }
 variable "network_gateway" { type = string }
