@@ -2,6 +2,11 @@ locals {
   runtime_dir      = "${path.module}/runtime"
   kubeconfig_path  = "${local.runtime_dir}/kubeconfig"
   talosconfig_path = "${local.runtime_dir}/talosconfig"
+  openbao_backend  = "https://openbao.truxonline.com"
+  openbao_backend_dns_override = {
+    hostname = trimsuffix(trimprefix(local.openbao_backend, "https://"), "/")
+    address  = "192.168.200.69"
+  }
 }
 
 resource "terraform_data" "capability_contract" {
@@ -269,11 +274,22 @@ module "cilium" {
 }
 
 resource "terraform_data" "coredns_bootstrap" {
-  triggers_replace = [local_sensitive_file.kubeconfig.id]
+  # The stable Infra hostname stays in all workload configuration. Fresh dev
+  # nodes cannot reach the production Cilium L2 VIP, so CoreDNS resolves it to
+  # the private TLS listener on the reachable management network instead.
+  # Hash this declared tuple so a bootstrap-only DNS correction reruns even
+  # when the Talos kubeconfig itself has not changed.
+  triggers_replace = [
+    local_sensitive_file.kubeconfig.id,
+    sha256(jsonencode(local.openbao_backend_dns_override)),
+  ]
 
   provisioner "local-exec" {
-    environment = { KUBECONFIG = local.kubeconfig_path }
-    command     = <<-EOT
+    environment = {
+      KUBECONFIG      = local.kubeconfig_path
+      OPENBAO_BACKEND = local.openbao_backend
+    }
+    command = <<-EOT
       set -euo pipefail
       kubectl -n kube-system apply -f - <<'EOF'
       apiVersion: v1
@@ -285,6 +301,11 @@ resource "terraform_data" "coredns_bootstrap" {
           app.kubernetes.io/name: coredns
       data:
         Corefile: |
+          hosts {
+              ${local.openbao_backend_dns_override.address} ${local.openbao_backend_dns_override.hostname}
+              fallthrough
+          }
+
           .:53 {
               errors
               health {
