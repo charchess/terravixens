@@ -161,9 +161,8 @@ variable "cilium_l2" {
 variable "paths" {
   description = "File paths for generated configurations"
   type = object({
-    kubeconfig                      = string
-    talosconfig                     = string
-    openbao_bootstrap_token         = string
-    openbao_fabric_enrollment_token = optional(string, null)
+    kubeconfig              = string
+    talosconfig             = string
+    openbao_bootstrap_token = string
   })
 }
