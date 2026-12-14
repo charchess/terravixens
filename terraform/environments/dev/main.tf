@@ -350,12 +350,13 @@ module "argocd" {
     anonymous_enabled = false
     self_heal         = true
   }
-  control_plane_tolerations    = module.shared.control_plane_tolerations
-  timeout                      = module.shared.timeouts.helm_install
-  openbao_bootstrap_token_path = var.openbao_bootstrap_token_path
-  kubeconfig_path              = local.kubeconfig_path
-  cilium_module                = module.cilium
-  root_app_template_path       = "${path.module}/../../manifests/argocd/root-app.yaml.tpl"
+  control_plane_tolerations            = module.shared.control_plane_tolerations
+  timeout                              = module.shared.timeouts.helm_install
+  openbao_bootstrap_token_path         = var.openbao_bootstrap_token_path
+  openbao_fabric_enrollment_token_path = var.openbao_fabric_enrollment_token_path
+  kubeconfig_path                      = local.kubeconfig_path
+  cilium_module                        = module.cilium
+  root_app_template_path               = "${path.module}/../../manifests/argocd/root-app.yaml.tpl"
 
   depends_on = [terraform_data.coredns_bootstrap]
 }
