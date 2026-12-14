@@ -170,6 +170,17 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
           done
       done
 
+      # cert-manager can be pruned before a Challenge in the Argo namespace
+      # finalizes. In this explicitly destructive dev teardown, release only
+      # the cert-manager finalizer from already-deleting Challenge objects.
+      echo "Step 1c/3: Releasing residual cert-manager Challenge finalizers..."
+      kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" get challenges.acme.cert-manager.io -o json 2>/dev/null | \
+        jq -r '.items[] | select(.metadata.deletionTimestamp != null) | select(.metadata.finalizers == ["finalizer.acme.cert-manager.io"]) | .metadata.name' | \
+        while IFS= read -r challenge; do
+          [ -z "$challenge" ] || kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch \
+            challenges.acme.cert-manager.io "$challenge" --type=merge -p '{"metadata":{"finalizers":[]}}'
+        done
+
       echo "Step 2/3: Waiting for Applications to finalize normally..."
       for _ in $(seq 1 90); do
         [ -z "$(apps)" ] && break
