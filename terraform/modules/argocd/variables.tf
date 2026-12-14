@@ -99,6 +99,21 @@ variable "openbao_bootstrap_token_path" {
   }
 }
 
+variable "openbao_fabric_enrollment_token_path" {
+  description = "Optional ignored YAML input containing stringData.token for the dev-only OpenBao Fabric enrollment hook"
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.openbao_fabric_enrollment_token_path == null || (
+      fileexists(var.openbao_fabric_enrollment_token_path) && can(
+        trimspace(yamldecode(file(var.openbao_fabric_enrollment_token_path)).stringData.token)
+      ) && trimspace(yamldecode(file(var.openbao_fabric_enrollment_token_path)).stringData.token) != ""
+    )
+    error_message = "OpenBao Fabric enrollment input must be null or a mode-0600 YAML file with stringData.token."
+  }
+}
+
 variable "kubeconfig_path" {
   description = "Path to kubeconfig file"
   type        = string

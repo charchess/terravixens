@@ -16,10 +16,11 @@ module "argocd" {
   control_plane_tolerations = module.shared.control_plane_tolerations
   timeout                   = module.shared.timeouts.helm_install
 
-  openbao_bootstrap_token_path = var.paths.openbao_bootstrap_token
-  kubeconfig_path              = var.paths.kubeconfig
-  cilium_module                = module.cilium
-  root_app_template_path       = "${path.module}/../../manifests/argocd/root-app.yaml.tpl"
+  openbao_bootstrap_token_path         = var.paths.openbao_bootstrap_token
+  openbao_fabric_enrollment_token_path = var.paths.openbao_fabric_enrollment_token
+  kubeconfig_path                      = var.paths.kubeconfig
+  cilium_module                        = module.cilium
+  root_app_template_path               = "${path.module}/../../manifests/argocd/root-app.yaml.tpl"
 
   # A fresh ArgoCD repo-server needs working Pod DNS before its root Application
   # can fetch Git. When bootstrap is disabled this terraform_data resource is

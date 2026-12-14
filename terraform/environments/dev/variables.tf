@@ -134,6 +134,11 @@ variable "openbao_bootstrap_token_path" {
   type        = string
 }
 
+variable "openbao_fabric_enrollment_token_path" {
+  description = "Ignored, mode-0600 dev-only token for the one-shot Fabric Kubernetes-auth enrollment hook."
+  type        = string
+}
+
 variable "git_revision" {
   description = "Reviewed vixens-core revision for the Core-only dev root."
   type        = string

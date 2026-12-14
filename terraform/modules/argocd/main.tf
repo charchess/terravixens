@@ -57,6 +57,38 @@ resource "kubernetes_secret_v1" "openbao_token" {
   }
 }
 
+# Separate dev-only bootstrap identity for the Fabric enrollment hook. It never
+# replaces the ESO token and is only allowed to update the dev Kubernetes-auth
+# trust tuple after a freshly created Talos control plane changes its CA.
+resource "kubernetes_secret_v1" "openbao_fabric_enrollment_token" {
+  count = var.openbao_fabric_enrollment_token_path == null ? 0 : 1
+
+  metadata {
+    name      = "openbao-fabric-enrollment"
+    namespace = kubernetes_namespace.external_secrets.metadata[0].name
+  }
+
+  data = {
+    token = yamldecode(file(var.openbao_fabric_enrollment_token_path)).stringData.token
+  }
+
+  type                           = "Opaque"
+  wait_for_service_account_token = false
+
+  lifecycle {
+    # The GitOps PreSync hook consumes this bounded one-shot input. Terraform
+    # recreates it on a later bootstrap when the disposable cluster is rebuilt.
+    ignore_changes = [data]
+
+    precondition {
+      condition = fileexists(var.openbao_fabric_enrollment_token_path) && try(
+        trimspace(yamldecode(file(var.openbao_fabric_enrollment_token_path)).stringData.token), ""
+      ) != ""
+      error_message = "OpenBao Fabric enrollment token file is required when enrollment is enabled: ${var.openbao_fabric_enrollment_token_path}."
+    }
+  }
+}
+
 locals {
   argocd_manifests = [
     for f in fileset("${path.module}/bootstrap/manifests", "*.yaml") :
@@ -341,6 +373,7 @@ resource "kubectl_manifest" "argocd_root_app" {
   depends_on = [
     null_resource.argocd_crds,
     kubectl_manifest.argocd_params_bootstrap,
-    kubernetes_secret_v1.openbao_token
+    kubernetes_secret_v1.openbao_token,
+    kubernetes_secret_v1.openbao_fabric_enrollment_token
   ]
 }
