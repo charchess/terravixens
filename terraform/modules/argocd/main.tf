@@ -120,6 +120,18 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
           -n "$NAMESPACE" -o name 2>/dev/null || true
       }
 
+      terminating_challenges() {
+        kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" get challenges.acme.cert-manager.io -o json 2>/dev/null | \
+          jq -r '.items[] | select(.metadata.deletionTimestamp != null) | select(.metadata.finalizers == ["finalizer.acme.cert-manager.io"]) | .metadata.name' || true
+      }
+
+      release_terminating_challenge_finalizers() {
+        while IFS= read -r challenge; do
+          [ -z "$challenge" ] || kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch \
+            challenges.acme.cert-manager.io "$challenge" --type=merge -p '{"metadata":{"finalizers":[]}}'
+        done < <(terminating_challenges)
+      }
+
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
       echo "Step 1/3: Requesting deletion of ArgoCD Applications..."
       kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io \
@@ -138,20 +150,13 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
           done
       done
 
-      # cert-manager can be pruned before a Challenge in the Argo namespace
-      # finalizes. In this explicitly destructive dev teardown, release only
-      # the cert-manager finalizer from already-deleting Challenge objects.
-      echo "Step 1c/3: Releasing residual cert-manager Challenge finalizers..."
-      kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" get challenges.acme.cert-manager.io -o json 2>/dev/null | \
-        jq -r '.items[] | select(.metadata.deletionTimestamp != null) | select(.metadata.finalizers == ["finalizer.acme.cert-manager.io"]) | .metadata.name' | \
-        while IFS= read -r challenge; do
-          [ -z "$challenge" ] || kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch \
-            challenges.acme.cert-manager.io "$challenge" --type=merge -p '{"metadata":{"finalizers":[]}}'
-        done
-
-      echo "Step 2/3: Waiting for Applications to finalize normally..."
+      # A Challenge may acquire deletionTimestamp only after its owning
+      # Application begins pruning cert-manager resources. Re-evaluate the
+      # narrow finalizer condition throughout that window, not just before it.
+      echo "Step 2/3: Waiting for Applications and ACME Challenges to finalize..."
       for _ in $(seq 1 90); do
-        [ -z "$(apps)" ] && break
+        release_terminating_challenge_finalizers
+        [ -z "$(apps)" ] && [ -z "$(terminating_challenges)" ] && break
         sleep 2
       done
 
@@ -167,6 +172,21 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
             --type=merge -p '{"metadata":{"finalizers":[]}}'
         done < <(apps)
       fi
+
+      # Argo Application finalizers can start the final cert-manager prune.
+      # Keep releasing only the known ACME finalizer until it is gone, before
+      # Terraform starts namespace deletion.
+      echo "Step 2c/3: Draining post-Application ACME Challenge finalizers..."
+      for _ in $(seq 1 60); do
+        release_terminating_challenge_finalizers
+        [ -z "$(terminating_challenges)" ] && break
+        sleep 2
+      done
+      [ -z "$(terminating_challenges)" ] || {
+        echo "ERROR: terminating ACME Challenges remain after bounded cleanup:" >&2
+        terminating_challenges >&2
+        exit 1
+      }
 
       echo "Step 3/3: Verifying that no Argo Applications remain..."
       for _ in $(seq 1 60); do
