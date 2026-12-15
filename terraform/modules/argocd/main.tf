@@ -132,6 +132,19 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
         done < <(terminating_challenges)
       }
 
+      release_orphaned_acme_apiservice() {
+        local api_service="v1alpha1.acme.truxonline.com"
+        local service_namespace="cert-manager"
+        local service_name="core-cert-manager-webhook-gandi"
+        local actual
+        actual=$(kubectl --kubeconfig "$KUBECONFIG" get apiservice "$api_service" -o json 2>/dev/null | \
+          jq -r '.spec.service.namespace + "/" + .spec.service.name' || true)
+        [ "$actual" = "$service_namespace/$service_name" ] || return 0
+        kubectl --kubeconfig "$KUBECONFIG" -n "$service_namespace" get service "$service_name" >/dev/null 2>&1 && return 0
+        echo "Releasing orphaned ACME APIService $api_service..."
+        kubectl --kubeconfig "$KUBECONFIG" delete apiservice "$api_service" --ignore-not-found=true
+      }
+
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
       echo "Step 1/3: Requesting deletion of ArgoCD Applications..."
       kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io \
@@ -156,6 +169,7 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
       echo "Step 2/3: Waiting for Applications and ACME Challenges to finalize..."
       for _ in $(seq 1 90); do
         release_terminating_challenge_finalizers
+        release_orphaned_acme_apiservice
         [ -z "$(apps)" ] && [ -z "$(terminating_challenges)" ] && break
         sleep 2
       done
@@ -179,6 +193,7 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
       echo "Step 2c/3: Draining post-Application ACME Challenge finalizers..."
       for _ in $(seq 1 60); do
         release_terminating_challenge_finalizers
+        release_orphaned_acme_apiservice
         [ -z "$(terminating_challenges)" ] && break
         sleep 2
       done
