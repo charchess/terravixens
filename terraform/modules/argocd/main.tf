@@ -145,8 +145,29 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
         kubectl --kubeconfig "$KUBECONFIG" delete apiservice "$api_service" --ignore-not-found=true
       }
 
+      release_external_secrets_admission_webhooks() {
+        # Argo can prune the ESO webhook Service before it prunes an
+        # ExternalSecret in its namespace. The API server then fail-closes that
+        # ExternalSecret deletion on an unreachable validating webhook, leaving
+        # the namespace Terminating. In this explicitly destructive dev path,
+        # remove only admission registrations targeting this exact Service.
+        local service_namespace="external-secrets"
+        local service_name="external-secrets-webhook"
+        local kind webhook
+        for kind in validatingwebhookconfigurations mutatingwebhookconfigurations; do
+          kubectl --kubeconfig "$KUBECONFIG" get "$kind" -o json 2>/dev/null | \
+            jq -r --arg ns "$service_namespace" --arg name "$service_name" \
+              '.items[] | select(any(.webhooks[]?; .clientConfig.service.namespace == $ns and .clientConfig.service.name == $name)) | .metadata.name' | \
+            while IFS= read -r webhook; do
+              [ -z "$webhook" ] || kubectl --kubeconfig "$KUBECONFIG" delete "$kind" "$webhook" --ignore-not-found=true
+            done
+        done
+      }
+
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
-      echo "Step 1/3: Requesting deletion of ArgoCD Applications..."
+      echo "Step 1/3: Releasing External Secrets admission webhooks..."
+      release_external_secrets_admission_webhooks
+      echo "Step 1a/3: Requesting deletion of ArgoCD Applications..."
       kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io \
         --all -n "$NAMESPACE" --wait=false --ignore-not-found=true
 
