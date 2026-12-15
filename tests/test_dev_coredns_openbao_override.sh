@@ -13,6 +13,11 @@ grep -Fq 'openbao_backend_dns_override' "$source_file" || fail 'optional OpenBao
 grep -Fq 'address  = "192.168.200.69"' "$source_file" || fail 'reachable private OpenBao address missing'
 grep -Fq 'hosts {' "$source_file" || fail 'CoreDNS hosts override missing'
 grep -Fq '${local.openbao_backend_dns_override.address} ${local.openbao_backend_dns_override.hostname}' "$source_file" || fail 'CoreDNS hosts record not derived from tuple'
+# `hosts {}` at Corefile top level is parsed as a distinct `hosts.` server zone.
+# The override must instead be a plugin inside the root `.:53` server block.
+root_line="$(grep -nE '^[[:space:]]*\.:53 \{' "$source_file" | head -n1 | cut -d: -f1)"
+hosts_line="$(grep -nE '^[[:space:]]*hosts \{' "$source_file" | head -n1 | cut -d: -f1)"
+[[ -n "$root_line" && -n "$hosts_line" && "$hosts_line" -gt "$root_line" ]] || fail 'CoreDNS hosts override is not inside root .:53 server block'
 grep -Fq 'sha256(jsonencode(local.openbao_backend_dns_override))' "$source_file" || fail 'DNS tuple does not trigger bootstrap replacement'
 ! grep -Fq '192.168.111.69 openbao.truxonline.com' "$source_file" || fail 'unreachable production VIP leaked into dev override'
 
