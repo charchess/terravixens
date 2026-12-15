@@ -301,12 +301,14 @@ resource "terraform_data" "coredns_bootstrap" {
           app.kubernetes.io/name: coredns
       data:
         Corefile: |
-          hosts {
-              ${local.openbao_backend_dns_override.address} ${local.openbao_backend_dns_override.hostname}
-              fallthrough
-          }
-
           .:53 {
+              # This must be a plugin inside the root server block. A top-level
+              # `hosts {}` is parsed as a separate `hosts.` zone and leaves
+              # ordinary workload queries on the default upstream path.
+              hosts {
+                  ${local.openbao_backend_dns_override.address} ${local.openbao_backend_dns_override.hostname}
+                  fallthrough
+              }
               errors
               health {
                   lameduck 5s
