@@ -165,9 +165,7 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
       }
 
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
-      echo "Step 1/3: Releasing External Secrets admission webhooks..."
-      release_external_secrets_admission_webhooks
-      echo "Step 1a/3: Requesting deletion of ArgoCD Applications..."
+      echo "Step 1/4: Requesting deletion of ArgoCD Applications..."
       kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io \
         --all -n "$NAMESPACE" --wait=false --ignore-not-found=true
 
@@ -194,6 +192,23 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
         [ -z "$(apps)" ] && [ -z "$(terminating_challenges)" ] && break
         sleep 2
       done
+
+      # Drain ExternalSecrets while the ESO admission Service is still alive.
+      # Removing its webhook registration first causes namespace finalization to
+      # fail closed when the API server deletes the last ExternalSecret.
+      echo "Step 2d/4: Draining ExternalSecrets before ESO webhook teardown..."
+      kubectl --kubeconfig "$KUBECONFIG" delete externalsecrets.external-secrets.io --all --all-namespaces --wait=false --ignore-not-found=true
+      for _ in $(seq 1 90); do
+        remaining=$(kubectl --kubeconfig "$KUBECONFIG" get externalsecrets.external-secrets.io --all-namespaces -o name 2>/dev/null || true)
+        [ -z "$remaining" ] && break
+        sleep 2
+      done
+      [ -z "$(kubectl --kubeconfig "$KUBECONFIG" get externalsecrets.external-secrets.io --all-namespaces -o name 2>/dev/null || true)" ] || {
+        echo "ERROR: ExternalSecrets remain before ESO webhook teardown" >&2
+        exit 1
+      }
+      echo "Step 2e/4: Releasing ESO admission webhooks after ExternalSecrets..."
+      release_external_secrets_admission_webhooks
 
       # A namespace must never be deleted while Argo Application finalizers
       # remain: once its controllers disappear, those finalizers cannot finish.
