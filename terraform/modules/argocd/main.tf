@@ -145,83 +145,24 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
         kubectl --kubeconfig "$KUBECONFIG" delete apiservice "$api_service" --ignore-not-found=true
       }
 
-      release_external_secrets_admission_webhooks() {
-        # Argo can prune the ESO webhook Service before it prunes an
-        # ExternalSecret in its namespace. The API server then fail-closes that
-        # ExternalSecret deletion on an unreachable validating webhook, leaving
-        # the namespace Terminating. In this explicitly destructive dev path,
-        # remove only admission registrations targeting this exact Service.
-        local service_namespace="external-secrets"
-        local service_name="external-secrets-webhook"
-        local kind webhook
-        for kind in validatingwebhookconfigurations mutatingwebhookconfigurations; do
-          kubectl --kubeconfig "$KUBECONFIG" get "$kind" -o json 2>/dev/null | \
-            jq -r --arg ns "$service_namespace" --arg name "$service_name" \
-              '.items[] | select(any(.webhooks[]?; .clientConfig.service.namespace == $ns and .clientConfig.service.name == $name)) | .metadata.name' | \
-            while IFS= read -r webhook; do
-              [ -z "$webhook" ] || kubectl --kubeconfig "$KUBECONFIG" delete "$kind" "$webhook" --ignore-not-found=true
-            done
-        done
-      }
-
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
-      echo "Step 1/4: Requesting deletion of ArgoCD Applications..."
-      kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io \
-        --all -n "$NAMESPACE" --wait=false --ignore-not-found=true
+      # Terraform owns the Argo bootstrap boundary, never domain resources.
+      # Releasing Application finalizers before deleting the CRs deliberately
+      # orphans domain workloads/controllers until Kubernetes teardown, so ESO
+      # admission stays available for its own domain ExternalSecret cleanup.
+      echo "Step 1/3: Releasing Argo Application ownership..."
+      while IFS= read -r app; do
+        [ -z "$app" ] && continue
+        kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch "$app" \          --type=merge -p '{"metadata":{"finalizers":[]}}'
+      done < <(apps)
 
-      # Kyverno Applications can remove their Service before Kubernetes has
-      # deleted their admission registrations. Those orphaned webhooks make
-      # unrelated namespace deletes fail closed. Remove only registrations
-      # whose client Service is kyverno-svc in this destructive dev teardown.
-      echo "Step 1b/3: Removing residual Kyverno admission webhooks..."
-      for kind in validatingwebhookconfigurations mutatingwebhookconfigurations; do
-        kubectl --kubeconfig "$KUBECONFIG" get "$kind" -o json 2>/dev/null | \
-          jq -r '.items[] | select(any(.webhooks[]?; .clientConfig.service.name == "kyverno-svc")) | .metadata.name' | \
-          while IFS= read -r webhook; do
-            [ -z "$webhook" ] || kubectl --kubeconfig "$KUBECONFIG" delete "$kind" "$webhook" --ignore-not-found=true
-          done
-      done
-
-      # A Challenge may acquire deletionTimestamp only after its owning
-      # Application begins pruning cert-manager resources. Re-evaluate the
-      # narrow finalizer condition throughout that window, not just before it.
-      echo "Step 2/3: Waiting for Applications and ACME Challenges to finalize..."
+      echo "Step 2/3: Deleting orphaned Argo Application CRs..."
+      kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io \        --all -n "$NAMESPACE" --wait=false --ignore-not-found=true
       for _ in $(seq 1 90); do
-        release_terminating_challenge_finalizers
-        release_orphaned_acme_apiservice
-        [ -z "$(apps)" ] && [ -z "$(terminating_challenges)" ] && break
+        [ -z "$(apps)" ] && break
         sleep 2
       done
-
-      # Drain ExternalSecrets while the ESO admission Service is still alive.
-      # Removing its webhook registration first causes namespace finalization to
-      # fail closed when the API server deletes the last ExternalSecret.
-      echo "Step 2d/4: Draining ExternalSecrets before ESO webhook teardown..."
-      kubectl --kubeconfig "$KUBECONFIG" delete externalsecrets.external-secrets.io --all --all-namespaces --wait=false --ignore-not-found=true
-      for _ in $(seq 1 90); do
-        remaining=$(kubectl --kubeconfig "$KUBECONFIG" get externalsecrets.external-secrets.io --all-namespaces -o name 2>/dev/null || true)
-        [ -z "$remaining" ] && break
-        sleep 2
-      done
-      [ -z "$(kubectl --kubeconfig "$KUBECONFIG" get externalsecrets.external-secrets.io --all-namespaces -o name 2>/dev/null || true)" ] || {
-        echo "ERROR: ExternalSecrets remain before ESO webhook teardown" >&2
-        exit 1
-      }
-      echo "Step 2e/4: Releasing ESO admission webhooks after ExternalSecrets..."
-      release_external_secrets_admission_webhooks
-
-      # A namespace must never be deleted while Argo Application finalizers
-      # remain: once its controllers disappear, those finalizers cannot finish.
-      # In an explicitly destructive dev teardown, release only the residual
-      # Application finalizers after the bounded normal-finalization window.
-      if [ -n "$(apps)" ]; then
-        echo "Step 2b/3: Releasing residual Argo Application finalizers..."
-        while IFS= read -r app; do
-          [ -z "$app" ] && continue
-          kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch "$app" \
-            --type=merge -p '{"metadata":{"finalizers":[]}}'
-        done < <(apps)
-      fi
+      [ -z "$(apps)" ] || { echo "ERROR: Argo Application CRs remain after ownership release" >&2; exit 1; }
 
       # Argo Application finalizers can start the final cert-manager prune.
       # Keep releasing only the known ACME finalizer until it is gone, before
