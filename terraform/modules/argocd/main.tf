@@ -153,11 +153,11 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
       echo "Step 1/3: Releasing Argo Application ownership..."
       while IFS= read -r app; do
         [ -z "$app" ] && continue
-        kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch "$app" \          --type=merge -p '{"metadata":{"finalizers":[]}}'
+        kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch "$app" --type=merge -p '{"metadata":{"finalizers":[]}}'
       done < <(apps)
 
       echo "Step 2/3: Deleting orphaned Argo Application CRs..."
-      kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io \        --all -n "$NAMESPACE" --wait=false --ignore-not-found=true
+      kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io --all -n "$NAMESPACE" --wait=false --ignore-not-found=true
       for _ in $(seq 1 90); do
         [ -z "$(apps)" ] && break
         sleep 2
