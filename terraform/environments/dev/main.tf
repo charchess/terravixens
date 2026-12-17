@@ -86,6 +86,7 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
   stop_on_destroy = true
   bios            = "ovmf"
   machine         = "q35"
+  scsi_hardware   = "virtio-scsi-single"
 
   # Core-only dev needs 7.5 GiB during Argo reconciliation. Keeping the balloon
   # target equal to the ceiling leaves the device enabled without shrinking the
@@ -167,6 +168,7 @@ resource "proxmox_virtual_environment_vm" "talos_worker" {
   stop_on_destroy = true
   bios            = "ovmf"
   machine         = "q35"
+  scsi_hardware   = "virtio-scsi-single"
 
   cpu {
     cores = 1
