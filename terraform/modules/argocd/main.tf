@@ -120,6 +120,19 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
           -n "$NAMESPACE" -o name 2>/dev/null || true
       }
 
+      terminating_apps() {
+        kubectl --kubeconfig "$KUBECONFIG" get applications.argoproj.io \
+          -n "$NAMESPACE" -o json 2>/dev/null | \
+          jq -r '.items[] | select(.metadata.deletionTimestamp != null) | .metadata.name' || true
+      }
+
+      release_terminating_app_finalizers() {
+        while IFS= read -r app; do
+          [ -z "$app" ] || kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch \
+            applications.argoproj.io "$app" --type=merge -p '{"metadata":{"finalizers":[]}}'
+        done < <(terminating_apps)
+      }
+
       terminating_challenges() {
         kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" get challenges.acme.cert-manager.io -o json 2>/dev/null | \
           jq -r '.items[] | select(.metadata.deletionTimestamp != null) | select(.metadata.finalizers == ["finalizer.acme.cert-manager.io"]) | .metadata.name' || true
@@ -147,22 +160,19 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
 
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
       # Terraform owns the Argo bootstrap boundary, never domain resources.
-      # Releasing Application finalizers before deleting the CRs deliberately
-      # orphans domain workloads/controllers until Kubernetes teardown, so ESO
-      # admission stays available for its own domain ExternalSecret cleanup.
-      echo "Step 1/3: Releasing Argo Application ownership..."
-      while IFS= read -r app; do
-        [ -z "$app" ] && continue
-        kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch "$app" --type=merge -p '{"metadata":{"finalizers":[]}}'
-      done < <(apps)
-
-      echo "Step 2/3: Deleting orphaned Argo Application CRs..."
+      # Request deletion before touching Application finalizers: Argo may add its
+      # resources finalizer while deletion is underway. Only release finalizers
+      # from Application CRs that Kubernetes has already marked for deletion.
+      echo "Step 1/3: Requesting Argo Application deletion..."
       kubectl --kubeconfig "$KUBECONFIG" delete applications.argoproj.io --all -n "$NAMESPACE" --wait=false --ignore-not-found=true
+
+      echo "Step 2/3: Releasing finalizers from terminating Argo Applications..."
       for _ in $(seq 1 90); do
+        release_terminating_app_finalizers
         [ -z "$(apps)" ] && break
         sleep 2
       done
-      [ -z "$(apps)" ] || { echo "ERROR: Argo Application CRs remain after ownership release" >&2; exit 1; }
+      [ -z "$(apps)" ] || { echo "ERROR: Argo Application CRs remain after bounded finalizer cleanup" >&2; apps >&2; exit 1; }
 
       # Argo Application finalizers can start the final cert-manager prune.
       # Keep releasing only the known ACME finalizer until it is gone, before
