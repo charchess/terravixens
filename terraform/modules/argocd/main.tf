@@ -158,6 +158,22 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
         kubectl --kubeconfig "$KUBECONFIG" delete apiservice "$api_service" --ignore-not-found=true
       }
 
+      release_orphaned_keda_external_metrics_apiservice() {
+        # KEDA's external metrics APIService remains registered after its
+        # Application and backing Service are gone, which blocks namespace
+        # discovery. Release only that orphaned controller API endpoint.
+        local api_service="v1beta1.external.metrics.k8s.io"
+        local service_namespace="keda"
+        local service_name="keda-operator-metrics-apiserver"
+        local actual
+        actual=$(kubectl --kubeconfig "$KUBECONFIG" get apiservice "$api_service" -o json 2>/dev/null | \
+          jq -r '.spec.service.namespace + "/" + .spec.service.name' || true)
+        [ "$actual" = "$service_namespace/$service_name" ] || return 0
+        kubectl --kubeconfig "$KUBECONFIG" -n "$service_namespace" get service "$service_name" >/dev/null 2>&1 && return 0
+        echo "Releasing orphaned KEDA external metrics APIService $api_service..."
+        kubectl --kubeconfig "$KUBECONFIG" delete apiservice "$api_service" --ignore-not-found=true
+      }
+
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
       # Terraform owns the Argo bootstrap boundary, never domain resources.
       # Request deletion before touching Application finalizers: Argo may add its
@@ -181,6 +197,7 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
       for _ in $(seq 1 60); do
         release_terminating_challenge_finalizers
         release_orphaned_acme_apiservice
+        release_orphaned_keda_external_metrics_apiservice
         [ -z "$(terminating_challenges)" ] && break
         sleep 2
       done
