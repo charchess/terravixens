@@ -128,8 +128,14 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
 
       release_terminating_app_finalizers() {
         while IFS= read -r app; do
-          [ -z "$app" ] || kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch \
-            applications.argoproj.io "$app" --type=merge -p '{"metadata":{"finalizers":[]}}'
+          [ -z "$app" ] && continue
+          if ! kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch \
+            applications.argoproj.io "$app" --type=merge -p '{"metadata":{"finalizers":[]}}'; then
+            # An Application can disappear after enumeration. Treat only that
+            # deletion race as completion; surface every other patch failure.
+            kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" get applications.argoproj.io "$app" >/dev/null 2>&1 || continue
+            return 1
+          fi
         done < <(terminating_apps)
       }
 

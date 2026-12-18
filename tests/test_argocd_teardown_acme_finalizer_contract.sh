@@ -35,6 +35,10 @@ release_apps_call_line=$(grep -nF '        release_terminating_app_finalizers' "
 [ "$release_apps_call_line" -lt "$(line 'Step 2c/3: Draining post-Application ACME Challenge finalizers...')" ] || fail 'Application finalizer release must finish before ACME cleanup'
 sed -n "${terminating_apps_line},$((terminating_challenges_line - 1))p" "$FILE" | grep -Fq 'applications.argoproj.io' || fail 'Application finalizer selector must target Application CRs'
 sed -n "${terminating_apps_line},$((terminating_challenges_line - 1))p" "$FILE" | grep -Fq 'select(.metadata.deletionTimestamp != null)' || fail 'Application finalizer selector must require deletionTimestamp'
+app_release_block=$(sed -n "${release_apps_line},$((terminating_challenges_line - 1))p" "$FILE")
+printf '%s\n' "$app_release_block" | grep -Fq 'if ! kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" patch' || fail 'Application finalizer patch must handle a deletion race'
+printf '%s\n' "$app_release_block" | grep -Fq 'kubectl --kubeconfig "$KUBECONFIG" -n "$NAMESPACE" get applications.argoproj.io "$app" >/dev/null 2>&1 || continue' || fail 'Application finalizer race handling must recheck only the same Application'
+printf '%s\n' "$app_release_block" | grep -Fq 'return 1' || fail 'Application finalizer patch errors must remain fatal when the Application exists'
 if sed -n "1,$((delete_line - 1))p" "$FILE" | grep -Eq '^        release_terminating_app_finalizers$'; then
   fail 'no pre-deletion Application finalizer release is allowed'
 fi
