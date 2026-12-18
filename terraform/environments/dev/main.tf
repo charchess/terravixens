@@ -2,10 +2,10 @@ locals {
   runtime_dir      = "${path.module}/runtime"
   kubeconfig_path  = "${local.runtime_dir}/kubeconfig"
   talosconfig_path = "${local.runtime_dir}/talosconfig"
-  openbao_backend  = "https://openbao.truxonline.com"
+  openbao_backend  = "https://openbao.dev.truxonline.com"
   openbao_backend_dns_override = {
     hostname = trimsuffix(trimprefix(local.openbao_backend, "https://"), "/")
-    address  = "192.168.200.69"
+    address  = "192.168.208.220"
   }
 }
 
@@ -276,9 +276,9 @@ module "cilium" {
 }
 
 resource "terraform_data" "coredns_bootstrap" {
-  # The stable Infra hostname stays in all workload configuration. Fresh dev
-  # nodes cannot reach the production Cilium L2 VIP, so CoreDNS resolves it to
-  # the private TLS listener on the reachable management network instead.
+  # The dev OpenBao hostname stays in all workload configuration. Fresh dev
+  # nodes resolve it to the private TLS listener on the reachable management
+  # network, preserving hostname/SNI validation without a production dependency.
   # Hash this declared tuple so a bootstrap-only DNS correction reruns even
   # when the Talos kubeconfig itself has not changed.
   triggers_replace = [
