@@ -7,7 +7,8 @@ variable "pod_subnet" { type = string }
 variable "service_subnet" { type = string }
 variable "control_plane_nodes" {
   type = map(object({
-    name        = string
+    name        = string # Talos hostname
+    vm_name     = string # Proxmox inventory/display name only
     delivery_ip = string
     ip_address  = string
     internal_ip = string
@@ -17,7 +18,8 @@ variable "control_plane_nodes" {
 }
 variable "worker_nodes" {
   type = map(object({
-    name        = string
+    name        = string # Talos hostname
+    vm_name     = string # Proxmox inventory/display name only
     delivery_ip = string
     ip_address  = string
     internal_ip = string

@@ -66,7 +66,8 @@ variable "cluster" {
 variable "control_plane_nodes" {
   description = "Exactly one dev-only Talos control-plane identity, sized for the physical dev host."
   type = map(object({
-    name        = string
+    name        = string # Talos hostname
+    vm_name     = string # Proxmox inventory/display name only
     vm_id       = number
     mac_address = string
     delivery_ip = string
@@ -83,7 +84,8 @@ variable "control_plane_nodes" {
 variable "worker_nodes" {
   description = "Exactly two Talos worker identities for the multi-node dev validation topology."
   type = map(object({
-    name        = string
+    name        = string # Talos hostname
+    vm_name     = string # Proxmox inventory/display name only
     vm_id       = number
     mac_address = string
     delivery_ip = string

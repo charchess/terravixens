@@ -79,7 +79,7 @@ module "talos" {
 resource "proxmox_virtual_environment_vm" "talos_control_plane" {
   for_each = var.control_plane_nodes
 
-  name            = each.value.name
+  name            = each.value.vm_name
   node_name       = var.proxmox_node_name
   vm_id           = each.value.vm_id
   started         = true
@@ -161,7 +161,7 @@ resource "proxmox_virtual_environment_vm" "talos_control_plane" {
 
 resource "proxmox_virtual_environment_vm" "talos_worker" {
   for_each        = var.worker_nodes
-  name            = each.value.name
+  name            = each.value.vm_name
   node_name       = var.proxmox_node_name
   vm_id           = each.value.vm_id
   started         = true
