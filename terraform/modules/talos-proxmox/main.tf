@@ -3,6 +3,23 @@ resource "talos_machine_secrets" "cluster" {
 }
 
 locals {
+  # Talos 1.14 uses a separate configuration document for host identity.
+  # Keep it in the active Proxmox/Talos module, not in an unused generic module.
+  hostname_patches = merge(
+    { for name, node in var.control_plane_nodes : name => yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "HostnameConfig"
+      hostname   = node.name
+      auto       = "off"
+    }) },
+    { for name, node in var.worker_nodes : name => yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "HostnameConfig"
+      hostname   = node.name
+      auto       = "off"
+    }) },
+  )
+
   control_plane_patches = {
     for name, node in var.control_plane_nodes : name => yamlencode({
       machine = {
@@ -122,6 +139,7 @@ data "talos_machine_configuration" "control_plane" {
   kubernetes_version = var.kubernetes_version
   config_patches = concat(
     [local.control_plane_patches[each.key]],
+    [local.hostname_patches[each.key]],
     [for volume in var.user_volume_configs : yamlencode(volume)],
   )
 }
@@ -136,6 +154,7 @@ data "talos_machine_configuration" "worker" {
   kubernetes_version = var.kubernetes_version
   config_patches = concat(
     [local.worker_patches[each.key]],
+    [local.hostname_patches[each.key]],
     [for volume in var.user_volume_configs : yamlencode(volume)],
   )
 }
