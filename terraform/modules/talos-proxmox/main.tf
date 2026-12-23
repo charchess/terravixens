@@ -28,9 +28,9 @@ locals {
           image = var.talos_image
         }
         files = [{
-          content     = ""
+          content     = "InitiatorName=iqn.2026-12.com.truxonline.vixens:${node.name}\n"
           permissions = 420
-          path        = "/etc/iscsi/.keep"
+          path        = "/etc/iscsi/initiatorname.iscsi"
           op          = "create"
         }]
         network = {
@@ -95,9 +95,9 @@ locals {
       machine = {
         install = { disk = "/dev/sda", image = var.talos_image }
         files = [{
-          content     = ""
+          content     = "InitiatorName=iqn.2026-12.com.truxonline.vixens:${node.name}\n"
           permissions = 420
-          path        = "/etc/iscsi/.keep"
+          path        = "/etc/iscsi/initiatorname.iscsi"
           op          = "create"
         }]
         network = {
