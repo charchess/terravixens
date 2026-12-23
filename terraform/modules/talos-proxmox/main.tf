@@ -27,6 +27,12 @@ locals {
           disk  = "/dev/sda"
           image = var.talos_image
         }
+        files = [{
+          content     = ""
+          permissions = 420
+          path        = "/etc/iscsi/.keep"
+          op          = "create"
+        }]
         network = {
           interfaces = [{
             # Bind the parent NIC by its stable Proxmox MAC.  Interface names
@@ -88,6 +94,12 @@ locals {
     for name, node in var.worker_nodes : name => yamlencode({
       machine = {
         install = { disk = "/dev/sda", image = var.talos_image }
+        files = [{
+          content     = ""
+          permissions = 420
+          path        = "/etc/iscsi/.keep"
+          op          = "create"
+        }]
         network = {
           interfaces = [{
             deviceSelector = {
