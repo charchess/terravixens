@@ -181,6 +181,10 @@ resource "null_resource" "argocd_pre_destroy_cleanup" {
       }
 
       echo "=== ArgoCD Pre-Destroy Cleanup Started ==="
+      if ! kubectl --kubeconfig "$KUBECONFIG" get --raw=/readyz >/dev/null 2>&1; then
+        echo "Kubernetes API unavailable; skipping Argo pre-destroy cleanup."
+        exit 0
+      fi
       # Terraform owns the Argo bootstrap boundary, never domain resources.
       # Request deletion before touching Application finalizers: Argo may add its
       # resources finalizer while deletion is underway. Only release finalizers
