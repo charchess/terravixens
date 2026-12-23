@@ -67,7 +67,15 @@ locals {
           }]
           nameservers = var.nameservers
         }
-        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
+        kubelet = {
+          extraArgs = { "node-ip" = node.ip_address }
+          extraMounts = [{
+            source      = "/etc/iscsi"
+            destination = "/etc/iscsi"
+            type        = "bind"
+            options     = ["bind", "rshared", "rw"]
+          }]
+        }
         features = {
           # Avoid the local 127.0.0.53 stub during first boot; containerd
           # resolves registry names directly through the declared DNS servers.
@@ -121,7 +129,15 @@ locals {
           }]
           nameservers = var.nameservers
         }
-        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
+        kubelet = {
+          extraArgs = { "node-ip" = node.ip_address }
+          extraMounts = [{
+            source      = "/etc/iscsi"
+            destination = "/etc/iscsi"
+            type        = "bind"
+            options     = ["bind", "rshared", "rw"]
+          }]
+        }
         features = {
           hostDNS = {
             enabled              = false
