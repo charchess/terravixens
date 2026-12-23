@@ -28,9 +28,9 @@ locals {
           image = var.talos_image
         }
         files = [{
-          content     = "InitiatorName=iqn.2026-12.com.truxonline.vixens:${node.name}\n"
+          content     = ""
           permissions = 420
-          path        = "/etc/iscsi/initiatorname.iscsi"
+          path        = "/etc/iscsi/.keep"
           op          = "create"
         }]
         network = {
@@ -67,15 +67,7 @@ locals {
           }]
           nameservers = var.nameservers
         }
-        kubelet = {
-          extraArgs = { "node-ip" = node.ip_address }
-          extraMounts = [{
-            source      = "/etc/iscsi"
-            destination = "/etc/iscsi"
-            type        = "bind"
-            options     = ["bind", "rshared", "rw"]
-          }]
-        }
+        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
         features = {
           # Avoid the local 127.0.0.53 stub during first boot; containerd
           # resolves registry names directly through the declared DNS servers.
@@ -103,9 +95,9 @@ locals {
       machine = {
         install = { disk = "/dev/sda", image = var.talos_image }
         files = [{
-          content     = "InitiatorName=iqn.2026-12.com.truxonline.vixens:${node.name}\n"
+          content     = ""
           permissions = 420
-          path        = "/etc/iscsi/initiatorname.iscsi"
+          path        = "/etc/iscsi/.keep"
           op          = "create"
         }]
         network = {
@@ -129,15 +121,7 @@ locals {
           }]
           nameservers = var.nameservers
         }
-        kubelet = {
-          extraArgs = { "node-ip" = node.ip_address }
-          extraMounts = [{
-            source      = "/etc/iscsi"
-            destination = "/etc/iscsi"
-            type        = "bind"
-            options     = ["bind", "rshared", "rw"]
-          }]
-        }
+        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
         features = {
           hostDNS = {
             enabled              = false
