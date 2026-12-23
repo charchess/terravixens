@@ -197,9 +197,9 @@ data "external" "worker_endpoint" {
     FINAL_IP="${each.value.ip_address}"
     DELIVERY_IP="${each.value.delivery_ip}"
     if timeout 2 bash -c "echo > /dev/tcp/$FINAL_IP/50000" 2>/dev/null; then
-      echo "{\"ip\": \"$FINAL_IP\"}"
+      echo "{\"ip\": \"$FINAL_IP\", \"existing\": \"true\"}"
     else
-      echo "{\"ip\": \"$DELIVERY_IP\"}"
+      echo "{\"ip\": \"$DELIVERY_IP\", \"existing\": \"false\"}"
     fi
   EOT
   ]
