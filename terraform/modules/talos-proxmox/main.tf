@@ -47,7 +47,6 @@ locals {
             # node to its VLAN 208 identity. The provider receives the apply
             # response through this parent link; later bootstrap and kubeconfig
             # calls deliberately use the final VLAN 208 identity.
-            dhcp = true
             # net0 is a Proxmox trunk. Talos terminates VLAN 208 after
             # receiving the first MachineConfig through VLAN 199.
             vlans = [{
@@ -116,7 +115,6 @@ locals {
             }
             # Preserve native VLAN 199 long enough for the first auto-apply
             # response; lifecycle operations use this worker's VLAN 208 IP.
-            dhcp = true
             vlans = [{
               vlanId    = var.network_vlan_id
               addresses = ["${node.ip_address}/${var.network_prefix}"]
