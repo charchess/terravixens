@@ -175,3 +175,5 @@ if [[ "$api" == up ]]; then
 else
   recovery_destroy
 fi
+
+"$ROOT/../../../scripts/dev-rwx-smoke.sh"
