@@ -58,3 +58,12 @@ terraform -chdir=terraform/environments/dev plan -input=false -lock=true \
 A runtime plan or apply is outside this source-only transition. Before any such
 operation, follow [the environment transition record](../../../docs/environment-topology-transition.md)
 and the [delivery bootstrap record](../../../docs/dev-talos-proxmox-delivery-bootstrap.md).
+
+## Bounded destructive E2E reset
+
+Run scripts/dev-e2e-reset.sh from Grenat only. It is a two-path lifecycle runner, not a generic terraform destroy wrapper.
+
+- With a verified healthy DEV API at https://192.168.208.221:6443, it plans and, only with --execute, performs normal Terraform teardown.
+- With an unavailable API, it refuses Terraform API-dependent destroy and uses the protected Proxmox API only for VM IDs 9201, 9202 and 9203. It requires a pinned PROXMOX_CA_CERT_FILE, refuses hybrid VM states, proves all three VMs absent before dropping only this root local state/cache, then creates and applies a fresh plan.
+
+The default invocation is non-destructive and reports the selected path. Never use this runner for VM 9200, TrueNAS datasets, PVC backends, or partial-cluster recovery.
