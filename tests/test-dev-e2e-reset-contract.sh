@@ -9,6 +9,9 @@ done
 grep -Fq 'private DEV VM boundary must contain exactly three IDs' "$script"
 grep -Fq 'hybrid VM state; refusing recovery' "$script"
 grep -Fq 'VM $id still exists; state retained' "$script"
+grep -Fq 'vm_presence()' "$script"
+grep -Fq "Configuration file 'nodes/\$PROXMOX_VE_NODE/qemu-server/\$id.conf' does not exist" "$script"
+! grep -Fq '[[ "$code" == 404 ]]' "$script"
 grep -Fq 'recovery-api-down' "$script"
 grep -Fq 'normal-api-up-rebuild' "$script"
 [[ $(grep -Fc 'terraform apply -input=false "$PLAN"' "$script") -eq 3 ]]
