@@ -63,7 +63,7 @@ and the [delivery bootstrap record](../../../docs/dev-talos-proxmox-delivery-boo
 
 Run scripts/dev-e2e-reset.sh from Grenat only. It is a two-path lifecycle runner, not a generic terraform destroy wrapper.
 
-- With a verified healthy DEV API at https://192.168.208.221:6443, it plans and, only with --execute, performs normal Terraform teardown.
-- With an unavailable API, it refuses Terraform API-dependent destroy and uses the protected Proxmox API only for VM IDs 9201, 9202 and 9203. It requires a pinned PROXMOX_CA_CERT_FILE, refuses hybrid VM states, proves all three VMs absent before dropping only this root local state/cache, then creates and applies a fresh plan.
+- With a verified healthy private DEV API supplied by runner custody, it plans and, only with --execute, performs normal Terraform teardown.
+- With an unavailable API, it refuses Terraform API-dependent destroy and receives its Proxmox endpoint, node, exact three-VM boundary and TLS trust material only from protected runner custody. It refuses hybrid VM states, proves the approved VM boundary absent before dropping only this root local state/cache, then creates and applies a fresh plan.
 
 The default invocation is non-destructive and reports the selected path. Never use this runner for VM 9200, TrueNAS datasets, PVC backends, or partial-cluster recovery.

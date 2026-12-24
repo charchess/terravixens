@@ -5,10 +5,6 @@ set -euo pipefail
 ROOT=/home/electra/projects/terravixens/terraform/environments/dev
 RUNTIME="$ROOT/runtime"
 ENV_FILE=/home/electra/.secrets/vixens-dev/proxmox-env.sh
-EXPECTED_API=https://192.168.208.221:6443
-EXPECTED_PVE=https://192.168.199.252:8006/api2/json
-PVE_NODE=proxmox
-ALLOWED_VM_IDS=(9201 9202 9203)
 EXECUTE=false
 
 usage() {
@@ -19,8 +15,8 @@ Without --execute, discover and report the selected lifecycle path only.
 With --execute, perform the selected bounded DEV reset and fresh Terraform apply.
 
 The API-down recovery path requires PROXMOX_VE_API_TOKEN and PROXMOX_CA_CERT_FILE
-from the protected runner environment. It never disables TLS validation and it
-only permits VM IDs 9201, 9202 and 9203 on Proxmox node "proxmox".
+plus the private runtime boundary variables. It never disables TLS validation and
+only permits the VM IDs supplied by the protected runner custody.
 EOF
 }
 [[ ${1:-} == --execute ]] && EXECUTE=true || { [[ $# -eq 0 ]] || { usage >&2; exit 64; }; }
@@ -46,10 +42,19 @@ test "$(git branch --show-current)" = main || { echo "runner requires main" >&2;
 test -f dev.tfvars || { echo "missing protected dev.tfvars" >&2; exit 66; }
 test -f "$ENV_FILE" || { echo "missing protected Proxmox environment" >&2; exit 66; }
 source "$ENV_FILE"
+: "${VIXENS_DEV_KUBERNETES_API_ENDPOINT:?missing private DEV API endpoint}"
+: "${PROXMOX_VE_ENDPOINT:?missing private Proxmox endpoint}"
+: "${PROXMOX_VE_NODE:?missing private Proxmox node}"
+: "${VIXENS_DEV_VM_IDS:?missing private DEV VM IDs}"
+IFS=, read -r -a ALLOWED_VM_IDS <<<"$VIXENS_DEV_VM_IDS"
+[[ ${#ALLOWED_VM_IDS[@]} -eq 3 ]] || { echo "private DEV VM boundary must contain exactly three IDs" >&2; exit 67; }
+for vm_id in "${ALLOWED_VM_IDS[@]}"; do
+  [[ $vm_id =~ ^[0-9]+$ ]] || { echo "private DEV VM boundary contains a non-numeric ID" >&2; exit 67; }
+done
 
 server=$(kubectl --kubeconfig runtime/kubeconfig config view --minify -o json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["clusters"][0]["cluster"]["server"])' 2>/dev/null || true)
 api=down
-if [[ "$server" == "$EXPECTED_API" ]] && kubectl --kubeconfig runtime/kubeconfig get --raw=/readyz >/dev/null 2>&1; then
+if [[ "$server" == "$VIXENS_DEV_KUBERNETES_API_ENDPOINT" ]] && kubectl --kubeconfig runtime/kubeconfig get --raw=/readyz >/dev/null 2>&1; then
   api=up
 fi
 printf 'api=%s endpoint=%s execute=%s\n' "$api" "${server:-unavailable}" "$EXECUTE" | tee "$LOG"
@@ -94,7 +99,7 @@ wait_task() {
   local upid=$1 status
   for _ in $(seq 1 90); do
     sleep 2
-    status=$(pve "$EXPECTED_PVE/nodes/$PVE_NODE/tasks/$upid/status" | python3 -c 'import json,sys; x=json.load(sys.stdin)["data"]; print(x.get("status",""),x.get("exitstatus",""))')
+    status=$(pve "$PROXMOX_VE_ENDPOINT/nodes/$PROXMOX_VE_NODE/tasks/$upid/status" | python3 -c 'import json,sys; x=json.load(sys.stdin)["data"]; print(x.get("status",""),x.get("exitstatus",""))')
     [[ "$status" == "stopped OK" ]] && return 0
     [[ "$status" == stopped* ]] && { echo "Proxmox task failed: $status" >&2; return 1; }
   done
@@ -104,7 +109,7 @@ recovery_destroy() {
   [[ -n ${PROXMOX_VE_API_TOKEN:-} && -r ${PROXMOX_CA_CERT_FILE:-} ]] || { echo "recovery requires token and pinned Proxmox CA file" >&2; exit 67; }
   local present=0 id code upid
   for id in "${ALLOWED_VM_IDS[@]}"; do
-    code=$(pve -o /dev/null -w '%{http_code}' "$EXPECTED_PVE/nodes/$PVE_NODE/qemu/$id/status/current" || true)
+    code=$(pve -o /dev/null -w '%{http_code}' "$PROXMOX_VE_ENDPOINT/nodes/$PROXMOX_VE_NODE/qemu/$id/status/current" || true)
     case "$code" in 200) ((present+=1));; 404);; *) echo "unexpected VM probe result for $id: $code" >&2; exit 68;; esac
   done
   printf 'recovery_vm_present=%s/3\n' "$present" | tee -a "$LOG"
@@ -113,14 +118,14 @@ recovery_destroy() {
   "$EXECUTE" || return 0
   if [[ $present == 3 ]]; then
     for id in "${ALLOWED_VM_IDS[@]}"; do
-      upid=$(pve -X POST "$EXPECTED_PVE/nodes/$PVE_NODE/qemu/$id/status/stop" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"])' || true)
+      upid=$(pve -X POST "$PROXMOX_VE_ENDPOINT/nodes/$PROXMOX_VE_NODE/qemu/$id/status/stop" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"])' || true)
       [[ -z $upid ]] || wait_task "$upid"
-      upid=$(pve -X DELETE "$EXPECTED_PVE/nodes/$PVE_NODE/qemu/$id" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"])')
+      upid=$(pve -X DELETE "$PROXMOX_VE_ENDPOINT/nodes/$PROXMOX_VE_NODE/qemu/$id" | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"])')
       wait_task "$upid"
     done
   fi
   for id in "${ALLOWED_VM_IDS[@]}"; do
-    code=$(pve -o /dev/null -w '%{http_code}' "$EXPECTED_PVE/nodes/$PVE_NODE/qemu/$id/status/current" || true)
+    code=$(pve -o /dev/null -w '%{http_code}' "$PROXMOX_VE_ENDPOINT/nodes/$PROXMOX_VE_NODE/qemu/$id/status/current" || true)
     [[ "$code" == 404 ]] || { echo "VM $id still exists; state retained" >&2; exit 70; }
   done
   rm -rf .terraform
