@@ -60,9 +60,17 @@ metadata:
   namespace: $NAMESPACE
 spec:
   restartPolicy: Never
+  securityContext:
+    fsGroup: 1000
+    seccompProfile: {type: RuntimeDefault}
   containers:
     - name: writer
       image: busybox:1.36.1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
       command: [/bin/sh, -ec]
       args: ['echo rwx-e2e-sentinel > /data/sentinel; sleep 600']
       volumeMounts: [{name: data, mountPath: /data}]
@@ -87,9 +95,17 @@ metadata:
 spec:
   nodeName: $reader_node
   restartPolicy: Never
+  securityContext:
+    fsGroup: 1000
+    seccompProfile: {type: RuntimeDefault}
   containers:
     - name: reader
       image: busybox:1.36.1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
       command: [/bin/sh, -ec]
       args: ['for n in \$(seq 1 60); do test "\$(cat /data/sentinel 2>/dev/null || true)" = rwx-e2e-sentinel && exit 0; sleep 2; done; exit 1']
       volumeMounts: [{name: data, mountPath: /data}]
