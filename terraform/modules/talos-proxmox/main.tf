@@ -87,7 +87,6 @@ locals {
           cni            = { name = "none" }
         }
         proxy     = { disabled = true }
-        coreDNS   = { disabled = true }
         etcd      = { extraArgs = { quota-backend-bytes = "4294967296" } }
         apiServer = { certSANs = [split(":", trimprefix(var.cluster_endpoint, "https://"))[0]] }
       }
@@ -137,8 +136,7 @@ locals {
           serviceSubnets = [var.service_subnet]
           cni            = { name = "none" }
         }
-        proxy   = { disabled = true }
-        coreDNS = { disabled = true }
+        proxy = { disabled = true }
       }
     })
   }
