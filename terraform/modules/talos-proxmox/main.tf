@@ -43,6 +43,8 @@ locals {
               hardwareAddr = node.mac_address
               physical     = true
             }
+            dhcp = false
+            dhcp = false
             # Keep the native VLAN 199 lease while auto-apply changes this
             # node to its VLAN 208 identity. The provider receives the apply
             # response through this parent link; later bootstrap and kubeconfig
@@ -66,7 +68,7 @@ locals {
           }]
           nameservers = var.nameservers
         }
-        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
+        kubelet = { extraArgs = { "node-ip" = node.internal_ip } }
         features = {
           # Avoid the local 127.0.0.53 stub during first boot; containerd
           # resolves registry names directly through the declared DNS servers.
@@ -85,6 +87,8 @@ locals {
           cni            = { name = "none" }
         }
         proxy     = { disabled = true }
+        coreDNS   = { disabled = true }
+        etcd      = { extraArgs = { quota-backend-bytes = "4294967296" } }
         apiServer = { certSANs = [split(":", trimprefix(var.cluster_endpoint, "https://"))[0]] }
       }
     })
@@ -119,7 +123,7 @@ locals {
           }]
           nameservers = var.nameservers
         }
-        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
+        kubelet = { extraArgs = { "node-ip" = node.internal_ip } }
         features = {
           hostDNS = {
             enabled              = false
@@ -133,7 +137,8 @@ locals {
           serviceSubnets = [var.service_subnet]
           cni            = { name = "none" }
         }
-        proxy = { disabled = true }
+        proxy   = { disabled = true }
+        coreDNS = { disabled = true }
       }
     })
   }
