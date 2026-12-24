@@ -69,6 +69,21 @@ print(json.dumps({"path":"normal-api-up","vm_deletes":v,"unexpected_vm_deletes":
   cat "$SUMMARY"
   "$EXECUTE" || return 0
   terraform apply -input=false "$PLAN"
+  test -z "$(terraform state list)"
+  rm -rf .terraform
+  rm -f runtime/kubeconfig runtime/talosconfig runtime/*.tfplan
+  terraform init -input=false
+  terraform validate
+  terraform plan -refresh=true -lock=true -input=false -var-file=dev.tfvars -out="$PLAN"
+  chmod 0600 "$PLAN"
+  terraform show -json "$PLAN" | python3 -c '
+import json,sys
+x=json.load(sys.stdin); c=x.get("resource_changes",[])
+v=[r["address"] for r in c if r.get("type")=="proxmox_virtual_environment_vm" and r.get("change",{}).get("actions")==["create"]]
+print(json.dumps({"path":"normal-api-up-rebuild","vm_creates":v},sort_keys=True)); sys.exit(0 if len(v)==3 else 42)
+' >"$SUMMARY"
+  cat "$SUMMARY"
+  terraform apply -input=false "$PLAN"
 }
 
 pve() {

@@ -11,4 +11,7 @@ grep -Fq 'hybrid VM state; refusing recovery' "$script"
 grep -Fq 'VM $id still exists; state retained' "$script"
 grep -Fq 'recovery-api-down' "$script"
 grep -Fq 'normal-api-up' "$script"
+grep -Fq 'normal-api-up-rebuild' "$script"
+[[ $(grep -Fc 'terraform apply -input=false "$PLAN"' "$script") -eq 3 ]]
+grep -Fq 'test -z "$(terraform state list)"' "$script"
 ! grep -Fq '9200' "$script"
