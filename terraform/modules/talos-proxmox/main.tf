@@ -27,12 +27,6 @@ locals {
           disk  = "/dev/sda"
           image = var.talos_image
         }
-        files = [{
-          content     = ""
-          permissions = 420
-          path        = "/etc/iscsi/.keep"
-          op          = "create"
-        }]
         network = {
           interfaces = [{
             # Bind the parent NIC by its stable Proxmox MAC.  Interface names
@@ -43,12 +37,11 @@ locals {
               hardwareAddr = node.mac_address
               physical     = true
             }
-            dhcp = false
-            dhcp = false
             # Keep the native VLAN 199 lease while auto-apply changes this
             # node to its VLAN 208 identity. The provider receives the apply
             # response through this parent link; later bootstrap and kubeconfig
             # calls deliberately use the final VLAN 208 identity.
+            dhcp = true
             # net0 is a Proxmox trunk. Talos terminates VLAN 208 after
             # receiving the first MachineConfig through VLAN 199.
             vlans = [{
@@ -68,7 +61,7 @@ locals {
           }]
           nameservers = var.nameservers
         }
-        kubelet = { extraArgs = { "node-ip" = node.internal_ip } }
+        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
         features = {
           # Avoid the local 127.0.0.53 stub during first boot; containerd
           # resolves registry names directly through the declared DNS servers.
@@ -87,8 +80,6 @@ locals {
           cni            = { name = "none" }
         }
         proxy     = { disabled = true }
-        coreDNS   = { disabled = true }
-        etcd      = { extraArgs = { quota-backend-bytes = "4294967296" } }
         apiServer = { certSANs = [split(":", trimprefix(var.cluster_endpoint, "https://"))[0]] }
       }
     })
@@ -97,12 +88,6 @@ locals {
     for name, node in var.worker_nodes : name => yamlencode({
       machine = {
         install = { disk = "/dev/sda", image = var.talos_image }
-        files = [{
-          content     = ""
-          permissions = 420
-          path        = "/etc/iscsi/.keep"
-          op          = "create"
-        }]
         network = {
           interfaces = [{
             deviceSelector = {
@@ -111,6 +96,7 @@ locals {
             }
             # Preserve native VLAN 199 long enough for the first auto-apply
             # response; lifecycle operations use this worker's VLAN 208 IP.
+            dhcp = true
             vlans = [{
               vlanId    = var.network_vlan_id
               addresses = ["${node.ip_address}/${var.network_prefix}"]
@@ -123,7 +109,7 @@ locals {
           }]
           nameservers = var.nameservers
         }
-        kubelet = { extraArgs = { "node-ip" = node.internal_ip } }
+        kubelet = { extraArgs = { "node-ip" = node.ip_address } }
         features = {
           hostDNS = {
             enabled              = false
@@ -137,8 +123,7 @@ locals {
           serviceSubnets = [var.service_subnet]
           cni            = { name = "none" }
         }
-        proxy   = { disabled = true }
-        coreDNS = { disabled = true }
+        proxy = { disabled = true }
       }
     })
   }
@@ -200,9 +185,9 @@ data "external" "worker_endpoint" {
     FINAL_IP="${each.value.ip_address}"
     DELIVERY_IP="${each.value.delivery_ip}"
     if timeout 2 bash -c "echo > /dev/tcp/$FINAL_IP/50000" 2>/dev/null; then
-      echo "{\"ip\": \"$FINAL_IP\", \"existing\": \"true\"}"
+      echo "{\"ip\": \"$FINAL_IP\"}"
     else
-      echo "{\"ip\": \"$DELIVERY_IP\", \"existing\": \"false\"}"
+      echo "{\"ip\": \"$DELIVERY_IP\"}"
     fi
   EOT
   ]
@@ -216,7 +201,7 @@ resource "talos_machine_configuration_apply" "control_plane" {
   endpoint                    = data.external.node_endpoint[each.key].result.ip
   # Dev needs every corrected bootstrap/network configuration applied now;
   # staging it would leave the running node on stale DNS until a later reboot.
-  apply_mode = data.external.node_endpoint[each.key].result.existing == "true" ? "staged_if_needing_reboot" : "auto"
+  apply_mode = "auto"
 
   on_destroy = {
     graceful = true
@@ -233,7 +218,7 @@ resource "talos_machine_configuration_apply" "worker" {
   machine_configuration_input = data.talos_machine_configuration.worker[each.key].machine_configuration
   node                        = data.external.worker_endpoint[each.key].result.ip
   endpoint                    = data.external.worker_endpoint[each.key].result.ip
-  apply_mode                  = data.external.worker_endpoint[each.key].result.existing == "true" ? "staged_if_needing_reboot" : "auto"
+  apply_mode                  = "auto"
 
   on_destroy = {
     graceful = true
