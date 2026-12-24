@@ -105,12 +105,38 @@ wait_task() {
   done
   echo "Proxmox task timeout: $upid" >&2; return 1
 }
+vm_presence() {
+  local id=$1 response code message
+  response=$(mktemp "$RUNTIME/.pve-vm-probe.XXXXXX")
+  code=$(curl --silent --show-error --cacert "$PROXMOX_CA_CERT_FILE" -o "$response" -w '%{http_code}' \
+    -H "Authorization: PVEAPIToken=$PROXMOX_VE_API_TOKEN" \
+    "$PROXMOX_VE_ENDPOINT/nodes/$PROXMOX_VE_NODE/qemu/$id/status/current" || true)
+  message=$(python3 - "$response" <<'PY'
+import json,sys
+try:
+ print(json.load(open(sys.argv[1])).get("message", ""))
+except Exception:
+ pass
+PY
+)
+  rm -f "$response"
+  case "$code" in
+    200) echo present ;;
+    404) echo absent ;;
+    500)
+      [[ "$message" == "Configuration file 'nodes/$PROXMOX_VE_NODE/qemu-server/$id.conf' does not exist" ]] && echo absent || {
+        echo "unexpected Proxmox VM probe failure for $id" >&2; return 1;
+      }
+      ;;
+    *) echo "unexpected Proxmox VM probe HTTP status for $id: $code" >&2; return 1 ;;
+  esac
+}
 recovery_destroy() {
   [[ -n ${PROXMOX_VE_API_TOKEN:-} && -r ${PROXMOX_CA_CERT_FILE:-} ]] || { echo "recovery requires token and pinned Proxmox CA file" >&2; exit 67; }
-  local present=0 id code upid
+  local present=0 id state upid
   for id in "${ALLOWED_VM_IDS[@]}"; do
-    code=$(pve -o /dev/null -w '%{http_code}' "$PROXMOX_VE_ENDPOINT/nodes/$PROXMOX_VE_NODE/qemu/$id/status/current" || true)
-    case "$code" in 200) ((present+=1));; 404);; *) echo "unexpected VM probe result for $id: $code" >&2; exit 68;; esac
+    state=$(vm_presence "$id") || exit 68
+    [[ "$state" == present ]] && ((present+=1))
   done
   printf 'recovery_vm_present=%s/3\n' "$present" | tee -a "$LOG"
   [[ $present == 0 || $present == 3 ]] || { echo "hybrid VM state; refusing recovery" >&2; exit 69; }
@@ -125,8 +151,8 @@ recovery_destroy() {
     done
   fi
   for id in "${ALLOWED_VM_IDS[@]}"; do
-    code=$(pve -o /dev/null -w '%{http_code}' "$PROXMOX_VE_ENDPOINT/nodes/$PROXMOX_VE_NODE/qemu/$id/status/current" || true)
-    [[ "$code" == 404 ]] || { echo "VM $id still exists; state retained" >&2; exit 70; }
+    state=$(vm_presence "$id") || exit 70
+    [[ "$state" == absent ]] || { echo "VM $id still exists; state retained" >&2; exit 70; }
   done
   rm -rf .terraform
   rm -f state/terraform.tfstate state/terraform.tfstate.backup runtime/kubeconfig runtime/talosconfig runtime/*.tfplan
