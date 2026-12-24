@@ -56,16 +56,7 @@ terraform plan
 terraform apply
 ```
 
-### 2. Issue Tracking (Beads)
-
-This project uses **bd** (beads) for task management.
-
-*   `bd ready`: Find available work.
-*   `bd update <id> --status in_progress`: Start working on an issue.
-*   `bd close <id>`: Mark an issue as complete.
-*   `bd sync`: Sync issues with the git repository.
-
-### 3. Session Completion (Mandatory)
+### 2. Session Completion (Mandatory)
 
 **Work is NOT complete until it is pushed to the remote.**
 
